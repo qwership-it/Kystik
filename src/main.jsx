@@ -1,4 +1,6 @@
 import { translate } from "./language";
+import QRCode from "qrcode";
+import { Images, Laptop, ArrowUp, ArrowDown, RotateCcw, GripVertical, FolderUp, QrCode } from "lucide-react";
 import React, {
   useState as state,
   useEffect as effect,
@@ -56,6 +58,7 @@ import "./motion.css";
 import "./skins.css";
 import { AvatarEditor, PhotoGallery, PhotoViewer, photoType, photoAccept } from "./Photos";
 import "./files.css";
+import "./hub.css";
 
 const desktop = window.chrome?.webview;
 const native = (action) => desktop?.postMessage(action);
@@ -87,7 +90,12 @@ const entryTypes = () => [
 ];
 const allSections = () => [
   ["library", translate("Коллекция"), Library],
+  ["photos", translate("Фото"), Images],
   ["files", translate("Файлы"), FolderClosed],
+  ["starred", translate("Избранное"), Star],
+  ["generator", translate("Генератор паролей"), KeyRound],
+  ["devices", translate("Устройства"), Laptop],
+  ["trash", translate("Корзина"), Trash2],
   ...(desktop ? [["tools", translate("Команды"), SquareTerminal]] : []),
 ];
 const defaults = {
@@ -249,6 +257,8 @@ function App() {
   const [choosing, setChoosing] = state(false);
   document.documentElement.lang = language;
   const sections = allSections();
+  const [tileOrder, setTileOrder] = useSetting("tileOrder", []);
+  const [editingMenu, editMenu] = state(false);
   const [stored, setPrefs] = useSetting("prefs", defaults);
   const prefs = { ...defaults, ...stored };
   const config = configs;
@@ -297,13 +307,14 @@ function App() {
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
-  effect(() => {
+  React.useLayoutEffect(() => {
     sky(canvas.current, prefs.scene, prefs.lightweight ? .63 : 1);
   }, [prefs.scene, prefs.lightweight]);
   const [wall, setWall] = state("");
   effect(() => {
     let active = true,
       url;
+    setWall("");
     if (prefs.scene === "photo")
       vault.local.download("background").then((blob) => {
         if (blob && active) {
@@ -317,6 +328,7 @@ function App() {
     };
   }, [prefs.scene, prefs.wallVersion]);
   function go(next) {
+    editMenu(false);
     setPage(next);
     setSelection(null);
     setModal("");
@@ -416,12 +428,13 @@ function App() {
       setBusy(false);
     }
   }
-  async function save(data, wrapper) {
+  async function save(data, wrapper, expected = session) {
     const old = current.current;
-    if (!old || old !== session) throw Error(translate("Сеанс заблокирован"));
+    if (!old || old !== expected) throw Error(translate("Сеанс заблокирован"));
     const next = await vault.commit(old, data, wrapper);
     if (current.current === old) assign(next);
     setOnline(true);
+    return next;
   }
   async function refresh() {
     const old = current.current;
@@ -590,8 +603,20 @@ function App() {
     });
   }
   const data = session?.data;
+  effect(() => {
+    if (!desktop) return;
+    native("capacity:" + (!data ? "locked" : (remote ? "cloud:" : "local:") + usedBytes(data)));
+    const receive = event => {
+      if (event.data?.tray === "lock" && current.current) lock();
+    };
+    desktop.addEventListener("message", receive);
+    return () => desktop.removeEventListener("message", receive);
+  }, [data, remote]);
   const title = sections.find((s) => s[0] === page)?.[1];
   const context = {
+    openSearchResult,
+    logout,
+    current,
     session,
     data,
     notify,
@@ -642,7 +667,7 @@ function App() {
         <div className="stage" key={prefs.scene}>
           <canvas ref={canvas} />
           <LiveScene scene={prefs.scene} motion={prefs.motion} speed={prefs.speed}
-            lightweight={prefs.lightweight} paused={!!modal} />
+            lightweight={prefs.lightweight} paused={!!modal || page === "photos"} />
         </div>
         {prefs.scene === "photo" && wall && <img src={wall} alt="" />}
         {prefs.scene === "aurora" && <div className="borealis" />}
@@ -970,18 +995,11 @@ function App() {
                 <Search /> <span>{translate("Поиск по хранилищу")}</span> <kbd>Ctrl K</kbd>
               </button>
             )}
-            <div className={"tiles dashboard " + prefs.layout+(desktop?"":" mobileDashboard")}>
-              {sections.map(([key, label, Symbol]) => (
-                <button key={key} aria-label={label} onClick={() => go(key)}>
-                  <span>{label}</span>
-                  <Symbol className="large" strokeWidth={1.35} />
-                  <small>{key==="library"?entryTypes().reduce((n,[k])=>n+data[k].length,0)+" · "+translate("Все записи"):key==="files"?data.files.length+" · "+formatSize(data.files.reduce((n,f)=>n+f.size,0)):"BAT · CMD · PS1"}</small>
-                </button>
-              ))}
-            </div>
+            <HomeTiles {...context} sections={sections} order={tileOrder} setOrder={setTileOrder}
+              editing={editingMenu} edit={editMenu} change={change}/>
           </section>
         ) : (
-          <section className="workspace">
+          <section className="workspace" key={page}>
             <div className="row">
               <Icon
                 icon={ArrowLeft}
@@ -996,7 +1014,11 @@ function App() {
                 action={refresh}
               />
             </div>
-            {page === "files"
+            {page === "starred" || page === "trash" ? <SavedItems {...context} trash={page === "trash"}/>
+              : page === "generator" ? <Generator {...context}/>
+              : page === "devices" ? <Devices {...context}/>
+              : page === "tools" ? <ScriptList prefs={prefs} mask={mask}/>
+              : page === "files"
               ? <FilesPanel key={selection?.navigationId ?? "files"} {...context} selection={selection} />
               : <Workspace key={selection?.navigationId ?? page} {...context} page={page} selectedId={selection?.id} />}
           </section>

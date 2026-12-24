@@ -780,7 +780,7 @@ function VaultSearch({ data, onSelect }) {
     for (const file of data.files) {
       const kind = fileKind(file);
       const label = fileGroups.find(([key]) => key === kind)[1];
-      add(file, "files", translate(label), [label, kind === "photos" ? "фото photo pictures" : ""], { kind });
+      add(file, kind === "photos" ? "photos" : "files", translate(label), [file.album, label, kind === "photos" ? "фото photo pictures" : ""], { kind });
     }
     const sources = [...storagePresets, ...(data.externalSources ?? [])];
     for (const source of sources) {
@@ -926,10 +926,10 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
     run(async () => {
       if (kind === "source") {
         if (entries.length) return;
-        await save({ ...data, externalSources: customSources.filter(entry => entry.id !== source.id) });
+        await save(toTrash(data,"externalSources",source.id));
         selectSource(storagePresets[0].id);
       } else if (selected) {
-        await save({ ...data, externalFiles: files.filter(entry => entry.id !== selected.id) });
+        await save(toTrash(data,"externalFiles",selected.id));
         setSelectedId(null);
       }
     });
@@ -994,7 +994,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
               {custom && <Icon icon={Pencil} title={translate("Изменить источник")}
                 disabled={busy} action={() => edit("source", source)} />}
               {custom && !entries.length && <DeleteAction compact label="Удалить источник" target={source} title={source.title}
-                hotkey={prefs.deleteKey} disabled={busy} onDelete={() => remove("source")} />}
+                hotkey={prefs.deleteKey} description="Можно восстановить из корзины." disabled={busy} onDelete={() => remove("source")} />}
             </div>
             <div className="actions">
               {open(source.url, "Открыть источник")}
@@ -1011,7 +1011,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
                   disabled={busy} action={() => edit("file", selected)} />
                 <DeleteAction label="Удалить ссылку" target={selected} title={selected.title}
                   hotkey={prefs.deleteKey} disabled={busy} onDelete={() => remove("file")}
-                  description="Файл у провайдера останется на месте." />
+                  description="Можно восстановить из корзины." />
               </div>
             </div> : <p>{translate(entries.length ? "Ничего не найдено" : "Загрузите файл в своём облаке и добавьте ссылку сюда.")}</p>}
           </>
@@ -1023,6 +1023,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
 
 function Workspace({
   tabs,
+  current,
   page:section,
   selectedId,
   data,
@@ -1036,11 +1037,12 @@ function Workspace({
   busy,
   config,
 }) {
+  const photoSection = section === "photos";
   const library=section==='library'
   const types=entryTypes()
   const records = library
     ? types.flatMap(([kind]) => data[kind].map(row => ({ ...row, kind })))
-    : [...(data[section] || [])];
+    : data.files.filter(entry => (fileKind(entry) === "photos") === photoSection);
   const items = records.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated);
   const [picker,setPicker]=state(false)
   const [transfer,setTransfer]=state(null)
@@ -1056,9 +1058,17 @@ function Workspace({
   useConceal(reveal, setReveal);
   const [preview, setPreview] = state(null);
   const [galleryId, setGalleryId] = state(null);
+  const [albumEdit, setAlbumEdit] = state(false);
   const [filter, setFilter] = state("all");
   const [listPage, setListPage] = state(() =>
     Math.floor(Math.max(0, items.findIndex(entry => entry.id === selectedId)) / PAGE_SIZE));
+  const [previewUrl,setPreviewUrl] = state("");
+  effect(() => {
+    if (!preview) { setPreviewUrl(""); return; }
+    const url = URL.createObjectURL(preview.blob);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
   const streaming = ref(prefs.stream);
   streaming.current = prefs.stream;
   effect(() => {
@@ -1067,7 +1077,7 @@ function Workspace({
   const fileRef = ref(),
     scroll = ref();
   const item = items.find((a) => a.id === chosen);
-  const page=library?(draft?.kind||item?.kind):section
+  const page=library?(draft?.kind||item?.kind):"files"
   const secret = page === "secrets",
     chat = page === "threads",
     file = page === "files",
@@ -1091,6 +1101,7 @@ function Workspace({
     setQuery("");
   }, [prefs.stream]);
   function choose(id) { setPicker(false);setCopied(false);setPreview(null);
+    setAlbumEdit(false);
     select(id);
     setDraft(null);
     setReveal(false);
@@ -1159,70 +1170,73 @@ function Workspace({
       choose(draft.id);
     });
   }
-  async function moveFile(direction,entry){
-    const sending=direction==='upload'
-    const controller=new AbortController()
-    control.current=controller
-    const signal=controller.signal
-    const id=sending?uuid():entry.id
-    const title=sending?entry.name:entry.title
-    function update(label,percent,canCancel=true){
-      setTransfer({direction,title,label:translate(label),percent,canCancel})
-    }
-    const progress=(done,total)=>update(sending?'Отправка':'Скачивание',Math.min(99,Math.round(100*done/(total||entry.size+28))))
-    let transmitted=false,committing=false
-    try{
-      if(sending){
-        const imageType = await photoType(entry)
-        if(fileRef.current?.accept && !imageType) throw Error(translate("Формат фото не поддерживается"))
-        signal.throwIfAborted()
-        update("Шифрование",0)
-        const {key,blob}=await vault.encodeFile(entry)
-        signal.throwIfAborted()
-        progress(0,blob.size)
-        transmitted=true
-        await session.store.upload(id,blob,signal,progress)
-        signal.throwIfAborted()
-        committing=true
-        update("Сохранение",100,false)
-        await put({id,title,key,size:entry.size,...(imageType ? {imageType} : {})})
-        setFilter("all");
-        setQuery("");
-        changePage(0);
-        choose(id)
-        if(imageType && !prefs.stream && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)})
-        notify(translate("Файл загружен"))
-      }else{
-        const handle=direction==="preview" ? null : await chooseSavePath(title)
-        signal.throwIfAborted()
-        progress(0,entry.size+28)
-        const blob=await session.store.download(id,signal,progress)
-        signal.throwIfAborted()
-        update("Расшифровка",100)
-        const plain=await vault.decodeFile(entry,blob)
-        signal.throwIfAborted()
-        if (direction==="preview"){
-          const type=await photoType(plain)
-          if(!type)throw Error(translate("Формат фото не поддерживается"))
-          signal.throwIfAborted()
-          if (!streaming.current) setPreview({id,blob:plain.slice(0,plain.size,type)})
-          return
+  async function transferFiles(queue, sending) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    control.current = controller;
+    let count = 0;
+    let skipped = 0;
+    let latest = session;
+    try {
+      for (const [index,entry] of queue.entries()) {
+        signal.throwIfAborted();
+        const id = sending ? uuid() : entry.id;
+        const title = sending ? entry.name : entry.title;
+        function update(label, percent, canCancel = true) {
+          setTransfer({direction:sending ? "upload" : "download",title,label: (queue.length > 1 ? (index+1)+"/"+queue.length+" · " : "") + translate(label),percent,canCancel});
         }
-        update("Сохранение",100,false)
-        await vault.saveBlob(plain,title,handle)
-        notify(translate("Файл сохранён"))
+        const progress = (done,total) => update(sending ? "Отправка" : "Скачивание",Math.min(99,Math.round(100*done/(total || entry.size+28))));
+        if (!sending) {
+          const handle = await chooseSavePath(title);
+          signal.throwIfAborted();
+          progress(0,entry.size+28);
+          const blob = await session.store.download(id,signal,progress);
+          update("Расшифровка",100);
+          const plain = await vault.decodeFile(entry,blob);
+          signal.throwIfAborted();
+          update("Сохранение",100,false);
+          await vault.saveBlob(plain,title,handle);
+          notify(translate("Файл сохранён"));
+          return;
+        }
+        const imageType = await photoType(entry);
+        if (photoSection && !imageType) { skipped++; continue; }
+        update("Шифрование",0);
+        const {key,blob} = await vault.encodeFile(entry);
+        signal.throwIfAborted();
+        progress(0,blob.size);
+        let committing = false;
+        try {
+          await session.store.upload(id,blob,signal,progress);
+          signal.throwIfAborted();
+          update("Сохранение",100,false);
+          if (current.current !== latest) throw Error(translate("Сеанс заблокирован"));
+          const album = entry.webkitRelativePath?.split("/").slice(0,-1).join("/");
+          const record = {id,title,key,size:entry.size,updated:Date.now(),imageType,
+            album:album || (photoSection && filter.startsWith("album:") ? filter.slice(6) : "")};
+          committing = true;
+          latest = await save({...latest.data,files:[record,...latest.data.files]},undefined,latest);
+          count++;
+          if ((fileKind(record) === "photos") === photoSection) {
+            setFilter("all"); setQuery(""); changePage(0); choose(id);
+            if (photoSection && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)});
+          }
+        } catch (error) {
+          if (!committing || !remote) await session.store.remove(id).catch(() => notify(translate("Проверьте хранилище после сбоя")));
+          throw error;
+        }
       }
-    }catch(err){
-      if(sentCleanupNeeded()){
-        await session.store.remove(id).catch(()=>notify(translate("Проверьте хранилище после сбоя")))
-      }
-      if(err.name==='AbortError')notify(translate('Передача отменена'))
-      else throw err
-    }finally{
-      control.current=null
-      setTransfer(null)
-    }
-    function sentCleanupNeeded(){return sending&&transmitted&&(!committing||!remote)}
+      if (skipped) notify(translate("Пропущено")+": "+skipped);
+      if (count) notify(translate("Загружено")+": "+count);
+    } catch (error) {
+      if (error.name === "AbortError") notify(translate("Передача отменена"));
+      else throw error;
+    } finally { control.current=null; setTransfer(null); }
+  }
+  function uploadSelection(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = "";
+    if (files.length) run(() => transferFiles(files,true));
   }
   function makeLink() {
     run(async () => {
@@ -1239,9 +1253,9 @@ function Workspace({
   }
   function remove() {
     run(async () => {
-      await save({ ...data, [page]: data[page].filter((a) => a.id !== chosen) });
+      await save(toTrash(data,page,chosen));
       choose(items.find((a) => a.id !== chosen)?.id);
-      if (file) await session.store.remove(chosen);
+
     });
   }
   function send(e) {
@@ -1258,7 +1272,7 @@ function Workspace({
       setMessage("");
     });
   }
-  if (page === "tools")return <ScriptList prefs={prefs} mask={mask}/>
+
   const input = (key, label, type = "text") => (
     <Field
       label={label}
@@ -1268,21 +1282,66 @@ function Workspace({
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
     />
   );
-  const used=data.files.reduce((sum,file)=>sum+file.size,0)
-  const groups = file ? fileGroups.map(([key, label]) => [key, translate(label)])
+  const used=usedBytes(data)
+  const groups = file ? fileGroups.filter(([key]) => key !== "photos").map(([key, label]) => [key, translate(label)])
     : types.map(([key, label]) => [key, label]);
   const getKind = file ? fileKind : entry => entry.kind;
-  const matching = items.filter(entry => normalized(entry.title).includes(normalized(query.trim())));
-  const visible = matching.filter(entry => filter === "all" || getKind(entry) === filter);
+  const matching = items.filter(entry => normalized([entry.title, entry.album].join(" ")).includes(normalized(query.trim())));
+  const albums = [...new Set(items.map(item => item.album).filter(Boolean))];
+  const visible = matching.filter(entry => {
+    if (filter === "all") return true;
+    if (!photoSection) return getKind(entry) === filter;
+    if (filter === "favorites") return entry.favorite;
+    if (filter === "unsorted") return !entry.album;
+    return entry.album === filter.slice(6);
+  });
+  effect(() => {
+    if (filter.startsWith("album:") && !albums.includes(filter.slice(6))) setFilter("all");
+  }, [filter, data.files]);
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(listPage, pageCount - 1);
-  const photos = file ? matching.filter(entry => fileKind(entry) === "photos") : [];
-  const photoIndex = photos.findIndex(entry => entry.id === galleryId);
+  const photos = photoSection ? visible : [];
+  const photoIndex = photos.findIndex(entry => entry.id === chosen);
+  const folderRef = ref();
+  const [previewError, setPreviewError] = state(false);
+  const [retry, setRetry] = state(0);
+  const photo = photos[photoIndex];
+  effect(() => {
+    if (!photo || prefs.stream || preview?.id === photo.id) return;
+    const abort = new AbortController();
+    setPreviewError(false);
+    async function readPhoto() {
+      const encrypted = await session.store.download(photo.id, abort.signal, () => {});
+      abort.signal.throwIfAborted();
+      const plain = await vault.decodeFile(photo, encrypted);
+      const type = await photoType(plain);
+      if (!type) throw Error();
+      if (!abort.signal.aborted && !streaming.current)
+        setPreview({ id: photo.id, blob: plain.slice(0,plain.size,type) });
+    }
+    readPhoto().catch(() => { if (!abort.signal.aborted) setPreviewError(true); });
+    return () => abort.abort();
+  }, [photo?.id, prefs.stream, retry]);
   function showPhoto(entry) {
     if (!entry || busy || streaming.current) return;
+    if (entry.id !== chosen) choose(entry.id);
+    changePage(Math.floor(photos.indexOf(entry) / PAGE_SIZE));
     setGalleryId(entry.id);
-    if (preview?.id !== entry.id) run(() => moveFile("preview", entry));
   }
+  const lastWheel = ref(0);
+  function scrollPhoto(event) {
+    if (busy || !photo || Math.abs(event.deltaY) < 3 || prefs.stream) return;
+    if (performance.now() - lastWheel.current < 240) return;
+    lastWheel.current = performance.now();
+    const next = photos[photoIndex + Math.sign(event.deltaY)];
+    if (!next) return;
+    if (galleryId) showPhoto(next);
+    else { choose(next.id); changePage(Math.floor(photos.indexOf(next) / PAGE_SIZE)); }
+  }
+  effect(() => {
+    if (draft || busy || !items.length || visible.some(row => row.id === chosen)) return;
+    choose(visible[0]?.id);
+  },[query,filter,chosen,busy,items.length,draft]);
   function changePage(next) {
     setListPage(next);
     if (entryList.current) entryList.current.scrollTop = 0;
@@ -1293,14 +1352,10 @@ function Workspace({
       <aside>
         {tabs}
         {file && <div className="fileAdd">
-          <button type="button" className="primary" aria-label={labels.files} disabled={busy}
-            onClick={()=>{fileRef.current.removeAttribute("accept"); fileRef.current.click()}}>
-            {remote?<CloudUpload/>:<Upload/>}{translate("Файл")}
+          <button type="button" className="primary" aria-label={photoSection ? translate("Добавить фото") : labels.files} disabled={busy} onClick={() => fileRef.current.click()}>
+            {photoSection ? <ImagePlus/> : remote ? <CloudUpload/> : <Upload/>}{translate(photoSection ? "Фото" : "Файл")}
           </button>
-          <button type="button" aria-label={translate("Добавить фото")} disabled={busy}
-            onClick={()=>{fileRef.current.accept=photoAccept; fileRef.current.click()}}>
-            <ImagePlus/>{translate("Фото")}
-          </button>
+          {!window.KystikAndroid && <button type="button" disabled={busy} onClick={() => folderRef.current.click()}><FolderUp/>{translate("Папка")}</button>}
         </div>}
         {!file && <button
           className="primary"
@@ -1312,16 +1367,8 @@ function Workspace({
         </button>}
         {picker&&<div className="typePicker">{types.map(([kind,name,Symbol])=><button key={kind} onClick={()=>edit(null,kind)}><Symbol/>{labels[kind]}</button>)}</div>}
         {file&&<div className="usage"><small>{formatSize(used)}{remote?' / 1 GB':''}</small>{remote&&<div className="meter"><i style={{width:Math.min(100,used/1e7)+'%'}}/></div>}</div>}
-        <input
-          type="file"
-          hidden
-          ref={fileRef}
-          onChange={(e) => {
-            const f = e.target.files[0];
-            e.target.value = "";
-            if(f)run(() => moveFile("upload",f));
-          }}
-        />
+        {file && <><input type="file" multiple hidden ref={fileRef} accept={photoSection ? photoAccept : undefined} onChange={uploadSelection}/>
+          <input type="file" multiple webkitdirectory="" hidden ref={folderRef} onChange={uploadSelection}/></>}
         {items.length > 0 && (
           <div className="search">
             <Search size={16} />
@@ -1336,14 +1383,14 @@ function Workspace({
         )}
         {items.length > 0 && <div className="typeFilters">
           <Choice label={translate("Тип")} value={filter} disabled={!!draft || busy}
-            options={[["all", translate("Все типы")], ...groups]}
+            options={photoSection ? [["all",translate("Все фото")],["favorites",translate("Избранное")],["unsorted",translate("Без альбома")],...albums.map(album => ["album:"+album,mask("hideNames",album)])] : [["all", translate("Все типы")], ...groups]}
             onChange={value => {
               setFilter(value);
               changePage(0);
-              if (!item || (value !== "all" && getKind(item) !== value))
+              if (!photoSection && (!item || (value !== "all" && getKind(item) !== value)))
                 choose(matching.find(entry => value === "all" || getKind(entry) === value)?.id);
             }} />
-          {photos.length > 0 && !prefs.stream && (filter === "photos" || filter === "all") &&
+          {photos.length > 0 && !prefs.stream &&
             <button type="button" disabled={busy} onClick={() => showPhoto(photos.find(entry => entry.id === chosen) ?? photos[0])}>
               <ImagePlus />{translate("Галерея")} <small>{photos.length}</small>
             </button>}
@@ -1358,7 +1405,7 @@ function Workspace({
                 onClick={() => choose(a.id)}
               >
                 <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
-                <small>{groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
+                <small>{photoSection ? mask("hideNames",a.album || translate("Фото")) : groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
               </button>
             ))}
           {items.length > 0 && visible.length === 0 && <small>{translate("Ничего не найдено")}</small>}
@@ -1422,6 +1469,11 @@ function Workspace({
           <>
             <div className="row">
               <h3>{mask("hideNames", item.title)}</h3>
+              <button type="button" className="icon favoriteAction" aria-pressed={!!item.favorite}
+                aria-label={translate(item.favorite ? "Убрать из избранного" : "В избранное")} disabled={busy}
+                onClick={() => run(() => save({...data,[page]:data[page].map(row => row.id === chosen ? {...row,favorite:!row.favorite} : row)}))}>
+                <Star fill={item.favorite ? "currentColor" : "none"}/>
+              </button>
               <Icon icon={item.pinned ? PinOff : Pin} disabled={busy}
                 title={translate(item.pinned ? "Открепить" : "Закрепить")}
                 action={() => run(() => save({ ...data, [page]: data[page].map(row =>
@@ -1436,8 +1488,8 @@ function Workspace({
               )}
               <DeleteAction target={data[page].find(row => row.id === chosen)}
                 title={mask("hideNames", item.title)} hotkey={prefs.deleteKey}
-                disabled={busy || picker || !item.title.toLowerCase().includes(query.toLowerCase())}
-                description={file ? "Файл будет удалён из хранилища без возможности отмены." : "Отменить это действие нельзя."}
+                disabled={busy || picker || albumEdit || !visible.some(entry => entry.id === chosen)}
+                description="Можно восстановить из корзины."
                 onDelete={remove} />
             </div>
             {page === "notes" && (
@@ -1517,19 +1569,32 @@ function Workspace({
                   {formatSize(item.size)} ·{" "}
                   {remote ? translate("Облако") : translate("На устройстве")}
                 </p>
-                {!prefs.stream && fileKind(item) === "photos" &&
-                  (preview?.id === item.id
-                  ? <PhotoViewer blob={preview.blob} onHide={()=>setPreview(null)} />
-                  : <button className="viewPhoto" type="button" disabled={busy} onClick={()=>run(()=>moveFile("preview",item))}>
-                    <ImagePlus/>{translate("Посмотреть фото")}
-                  </button>)}
-                <div className="actions"><button className="primary" disabled={busy} onClick={()=>run(()=>moveFile("download",item))}>
+                {!prefs.stream && photoSection && <div className="inlinePhoto" onWheel={scrollPhoto}>
+                  {previewUrl && preview?.id === item.id ? <button onClick={() => showPhoto(item)} aria-label={translate("Увеличить фото")}><img key={item.id} alt={translate("Фото")} src={previewUrl}/></button>
+                    : previewError ? <button onClick={() => setRetry(retry+1)}>{translate("Повторить")}</button> : <small>{translate("Загрузка фото…")}</small>}
+                </div>}
+                {photoSection && !prefs.stream && albumEdit && <form className="albumForm" onSubmit={event => {
+                  event.preventDefault();
+                  const album = event.currentTarget.elements.album.value.trim();
+                  run(async () => {
+                    await save({...data, files:data.files.map(row => row.id === chosen ? {...row,album} : row)});
+                    setFilter("all");
+                    setAlbumEdit(false);
+                  });
+                }}>
+                  <input name="album" autoFocus defaultValue={item.album || ""} maxLength={200} placeholder={translate("Название альбома")} />
+                  <button disabled={busy}>{translate("Сохранить")}</button>
+                </form>}
+                <div className="actions"><button className="primary" disabled={busy} onClick={()=>run(()=>transferFiles([item],false))}>
                   <Download />
                   {translate("Скачать")}
                 </button>
-                {remote&&!prefs.stream&&<button disabled={busy} onClick={makeLink}><Link2/>{translate('Ссылка на час')}</button>}
+                {photoSection && !prefs.stream && <button onClick={()=>setAlbumEdit(!albumEdit)}><FolderClosed/>{translate("Альбом")}</button>}
+                {remote&&!prefs.stream&&<button disabled={busy} onClick={share ? ()=>setShare("") : makeLink}><QrCode/>{translate(share ? "Закрыть передачу" : "Передать по QR")}</button>}
                 </div>
                 {remote&&!prefs.stream&&share&&<>
+                  <strong>{translate("Ссылка на час")}</strong>
+                  <TransferCode address={share}/>
                   <div className="copyBox"><input aria-label={translate("Ссылка на файл")} readOnly value={share} onClick={e=>e.target.select()}/>
                   <button onClick={()=>copy(share)}>{copied?<ClipboardCheck/>:<Copy/>}{translate(copied?"Скопировано":"Копировать")}</button></div>
                   <small>{translate("Ссылка содержит ключ файла. Для открытия нужен доступ к закрытому сайту Kystik.")}</small>
@@ -1560,9 +1625,9 @@ function Workspace({
           </div>
         )}
       </article>
-      {!prefs.stream && photoIndex >= 0 &&
+      {!prefs.stream && galleryId === chosen && galleryId && photoIndex >= 0 &&
         <PhotoGallery title={mask("hideNames", photos[photoIndex].title)} position={photoIndex}
-          total={photos.length} busy={busy} transfer={transfer}
+          total={photos.length} busy={busy || (!previewError && preview?.id !== galleryId)} transfer={transfer} onWheel={scrollPhoto}
           blob={preview?.id === galleryId ? preview.blob : null}
           onMove={step => showPhoto(photos[photoIndex + step])}
           onClose={() => {

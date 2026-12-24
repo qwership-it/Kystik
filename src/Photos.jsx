@@ -82,7 +82,7 @@ export function PhotoViewer({blob,onHide}) {
   </div>;
 }
 
-export function PhotoGallery({title, position, total, busy, transfer, blob, onMove, onClose}) {
+export function PhotoGallery({title, position, total, busy, transfer, blob, onMove, onClose, onWheel}) {
   const dialog = useRef(null);
   const [image, setImage] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -107,7 +107,7 @@ export function PhotoGallery({title, position, total, busy, transfer, blob, onMo
     else if (!busy) onMove(e.key === "ArrowLeft" ? -1 : 1);
   }
 
-  return <dialog ref={dialog} className="photoGallery" aria-label={t("Галерея")}
+  return <dialog ref={dialog} className="photoGallery" aria-label={t("Галерея")} onWheel={onWheel}
     onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={navigate}>
     <header>
       <strong>{title}</strong>

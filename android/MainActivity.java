@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
                 if(picker!=null)picker.onReceiveValue(null);
                 picker=callback;
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                 i.setType(params.getAcceptTypes().length>0 && params.getAcceptTypes()[0].startsWith("image/")?"image/*":"*/*");
                 startActivityForResult(i,PICK);
                 return true;
@@ -137,7 +138,12 @@ public final class MainActivity extends Activity {
         Uri uri=result==RESULT_OK && data!=null?data.getData():null;
         if(uri!=null && !"content".equals(uri.getScheme()))uri=null;
         if(request==PICK && picker!=null){
-            picker.onReceiveValue(uri==null?null:new Uri[]{uri});
+            android.content.ClipData items=result==RESULT_OK && data!=null ? data.getClipData() : null;
+            if(items!=null) {
+                Uri[] values=new Uri[items.getItemCount()];
+                for(int index=0;index<values.length;index++) values[index]=items.getItemAt(index).getUri();
+                picker.onReceiveValue(values);
+            } else picker.onReceiveValue(uri==null?null:new Uri[]{uri});
             picker=null;
         }
         if(request==SAVE)bridge.save(uri);

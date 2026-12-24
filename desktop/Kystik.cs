@@ -42,6 +42,42 @@ static class Startup {
 }
 
 class Kystik : Form {
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly ToolStripMenuItem capacity = new ToolStripMenuItem("Kystik");
+    void RestoreWindow(){
+        Show();
+        if(WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+    void SetupTray(){
+        var menu = new ContextMenuStrip();
+        capacity.Enabled = false;
+        menu.Items.Add(capacity);
+        menu.Items.Add("Открыть", null, (s,e) => RestoreWindow());
+        menu.Items.Add("Заблокировать", null, (s,e) => PostTrayLock());
+        menu.Items.Add("Скрыть в трей", null, (s,e) => Hide());
+        menu.Items.Add("Выйти", null, (s,e) => Close());
+        tray.Icon = Icon;
+        tray.Text = "Kystik";
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (s,e) => RestoreWindow();
+        tray.Visible = true;
+        FormClosed += (s,e) => {tray.Visible=false;tray.Dispose();menu.Dispose();};
+    }
+    void PostTrayLock(){
+        if(web.CoreWebView2!=null && web.CoreWebView2.Source==Home)
+            web.CoreWebView2.PostWebMessageAsJson("{\"tray\":\"lock\"}");
+    }
+    void UpdateCapacity(string command){
+        string[] parts=command.Split(':');
+        long bytes;
+        string label="Kystik · Заблокировано";
+        if(parts.Length==3 && long.TryParse(parts[2],out bytes) && bytes>=0)
+            label=parts[1]=="cloud" ? String.Format("Облако · {0:0.##} / 1000 МБ",bytes/1000000.0)
+                : String.Format("На ПК · {0:0.##} МБ",bytes/1000000.0);
+        tray.Text=label;
+        capacity.Text=label;
+    }
     const string Origin = "https://kystik.local/";
     const string Home = Origin + "index.html";
     readonly WebView2 web = new WebView2();
@@ -63,6 +99,7 @@ class Kystik : Form {
         Size=new Size(Math.Min(1300,screen.Width-32),Math.Min(820,screen.Height-32));
         MaximizedBounds=screen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        SetupTray();
         web.Dock=DockStyle.Fill;
         web.DefaultBackgroundColor=BackColor;
         Controls.Add(web);
@@ -122,6 +159,7 @@ class Kystik : Form {
         var core=web.CoreWebView2;
         string command;
         try{command=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+        if(command!=null && command.StartsWith("capacity:")){UpdateCapacity(command);return;}
         if(String.IsNullOrEmpty(command)||command.Length>64)return;
         switch(command){
             case "min": WindowState=FormWindowState.Minimized;break;
