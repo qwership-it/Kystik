@@ -1,38 +1,3 @@
-.menuBuilder {min-width:0;display:grid;gap:12px}
-.menuControls,.moveControls {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.menuControls button,.moveControls button {font-size:.83rem;padding:8px 12px;min-height:36px}
-.menuControls button:not([aria-pressed=true]) {background:transparent;color:var(--muted)}
-.app .home .menuBuilder .hubTiles {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;
-  gap:clamp(7px,var(--space,12px),22px);width:100%;padding:0;max-width:none;
-}
-.app .home .menuBuilder .hubTiles.list {grid-template-columns:repeat(2,minmax(0,1fr))}
-.tileSlot {min-width:0;position:relative;display:grid;gap:5px}
-.app .home .menuBuilder .hubTiles .tileSlot .tileMain {
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:13px;
-  position:relative;grid-row:auto;grid-column:auto;width:100%;min-width:0;
-  padding:clamp(12px,1.3vw,21px);height:clamp(114px,16vh,165px);
-  text-align:left;overflow:hidden;color:var(--text,#f2f6ff);
-  background:linear-gradient(120deg,color-mix(in srgb,var(--theme-surface) 85%,#fff 6%),#080d17de);
-  border:1px solid var(--edge);
-}
-.app .home .menuBuilder .hubTiles .tileSlot .tileMain:hover {border-color:var(--accent);transform:translateY(-3px)}
-.app .home .menuBuilder .hubTiles .tileMain:before {display:none}
-.app .home .menuBuilder .hubTiles .tileMain :is(.large,span,small) {
-  position:static;order:0;transform:none;margin:0;padding:0;width:auto;height:auto;
-  font-size:clamp(.85rem,1.14vw,1.02rem);white-space:normal;line-height:1.2;overflow-wrap:anywhere;letter-spacing:normal
-}
-.app .home .menuBuilder .hubTiles .tileMain .large {width:30px;height:30px;flex:none;color:var(--accent);background:none}
-.app .home .menuBuilder .hubTiles .tileMain :is(small,svg:not(.large)) {
-  position:absolute;right:14px;left:auto;top:15px;bottom:auto;color:var(--muted);
-  font-size:.8rem;font-variant-numeric:tabular-nums
-}
-.app .home .menuBuilder .hubTiles:is(.list,.dense) .tileSlot .tileMain {height:92px;gap:6px;padding:12px}
-.app .home .menuBuilder .hubTiles:is(.dense,.list) .tileMain .large {width:22px;height:22px}
-.app .home .menuBuilder .hubTiles .moveControls button {height:35px;min-width:0;flex:1;grid-row:auto;grid-column:auto;padding:5px;justify-content:center;align-items:center;background:var(--soft);color:inherit}
-.moveControls button:before {display:none}
-.tileSlot[draggable=true] .tileMain {cursor:grab}
-.tileSlot.moving {opacity:.45}
 .hubList {display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:3px}
 .hubList .search input {width:100%;min-width:0}
 .hubRow {display:flex;align-items:center;gap:10px;padding:14px;border:1px solid var(--edge);background:var(--soft);border-radius:var(--radius);flex-wrap:wrap}
@@ -55,16 +20,6 @@
 .app .scenery.photo img {z-index:-1;object-fit:cover;animation:none}
 .app .scenery.photo .stage {visibility:hidden}
 .app .scenery:is(.photo,.black) .stars {display:none}
-@media(min-width:741px) {
-  .app[data-design=studio] .menuBuilder {grid-column:2;grid-row:1 / span 2}
-  .app[data-design=studio] .home .menuBuilder .hubTiles {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .app[data-design=studio] .home .menuBuilder .hubTiles .tileSlot .tileMain {height:95px;gap:6px}
-}
-@media(max-width:850px) {
-  .app .home .menuBuilder .hubTiles {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .app .home .menuBuilder .hubTiles .tileSlot .tileMain {height:110px;gap:10px}
-  .app .home .menuBuilder .hubTiles .tileMain .large {width:25px;height:25px}
-}
 @media(max-width:740px) {
   .app .filesLayout>aside .entries:has(button) {max-height:85px;overflow:auto}
   .app .filesLayout>aside .entries strong {line-height:1.4}
@@ -76,9 +31,5 @@
 }
 @media(prefers-reduced-motion:no-preference) {
   .app:not(.still) :is(.hubRow,.tileSlot,.inlinePhoto img,.galleryStage img,.transferCode) {animation:hubEnter .28s cubic-bezier(.2,.8,.2,1) both}
-  .app:not(.still) .tileSlot:nth-child(2n) {animation-delay:.045s}
-  .app:not(.still) .tileSlot:nth-child(3n) {animation-delay:.08s}
-  .app:not(.still) .tileMain .large {transition:transform .28s ease}
-  .app:not(.still) .home .menuBuilder .hubTiles .tileMain:hover .large {transform:translateY(-2px) scale(1.09)}
 }
 @keyframes hubEnter {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

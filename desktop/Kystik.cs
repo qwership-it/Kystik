@@ -41,7 +41,7 @@ static class Startup {
     }
 }
 
-class Kystik : Form {
+partial class Kystik : Form {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ToolStripMenuItem capacity = new ToolStripMenuItem("Kystik");
     void RestoreWindow(){
@@ -50,13 +50,15 @@ class Kystik : Form {
         Activate();
     }
     void SetupTray(){
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip {Renderer=trayStyle,ShowImageMargin=false,
+            Padding=new Padding(5),Font=new Font("Segoe UI",10f),BackColor=BackColor};
         capacity.Enabled = false;
         menu.Items.Add(capacity);
         menu.Items.Add("Открыть", null, (s,e) => RestoreWindow());
         menu.Items.Add("Заблокировать", null, (s,e) => PostTrayLock());
         menu.Items.Add("Скрыть в трей", null, (s,e) => Hide());
         menu.Items.Add("Выйти", null, (s,e) => Close());
+        foreach(ToolStripItem item in menu.Items)item.Padding=new Padding(10,8,14,8);
         tray.Icon = Icon;
         tray.Text = "Kystik";
         tray.ContextMenuStrip = menu;
@@ -160,8 +162,14 @@ class Kystik : Form {
         string command;
         try{command=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
         if(command!=null && command.StartsWith("capacity:")){UpdateCapacity(command);return;}
+        if(command!=null && System.Text.RegularExpressions.Regex.IsMatch(command,@"^accent:#[a-fA-F0-9]{6}$")){
+            trayStyle.Accent=ColorTranslator.FromHtml(command.Substring(7));
+            return;
+        }
         if(String.IsNullOrEmpty(command)||command.Length>64)return;
         switch(command){
+            case "update-check": CheckUpdates(false);break;
+            case "update-auto": CheckUpdates(true);break;
             case "min": WindowState=FormWindowState.Minimized;break;
             case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
             case "close": Close();break;

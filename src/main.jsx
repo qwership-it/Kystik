@@ -59,6 +59,7 @@ import "./skins.css";
 import { AvatarEditor, PhotoGallery, PhotoViewer, photoType, photoAccept } from "./Photos";
 import "./files.css";
 import "./hub.css";
+import "./launch.css";
 
 const desktop = window.chrome?.webview;
 const native = (action) => desktop?.postMessage(action);
@@ -90,20 +91,15 @@ const entryTypes = () => [
 ];
 const allSections = () => [
   ["library", translate("Коллекция"), Library],
-  ["photos", translate("Фото"), Images],
   ["files", translate("Файлы"), FolderClosed],
-  ["starred", translate("Избранное"), Star],
-  ["generator", translate("Генератор паролей"), KeyRound],
-  ["devices", translate("Устройства"), Laptop],
-  ["trash", translate("Корзина"), Trash2],
-  ...(desktop ? [["tools", translate("Команды"), SquareTerminal]] : []),
+  ["utilities", translate("Инструменты"), Settings2],
 ];
 const defaults = {
   accent: "#98c8ff",
   stars: true,
   scene: "orbit",
   design: "glass",
-  favorites: [],
+  autoUpdate: true,
   speed: 1,
   brightness: 85,
   glass: 75,
@@ -258,7 +254,7 @@ function App() {
   document.documentElement.lang = language;
   const sections = allSections();
   const [tileOrder, setTileOrder] = useSetting("tileOrder", []);
-  const [editingMenu, editMenu] = state(false);
+  const [collectionTab, setCollectionTab] = useSetting("collectionTab","library");
   const [stored, setPrefs] = useSetting("prefs", defaults);
   const prefs = { ...defaults, ...stored };
   const config = configs;
@@ -328,13 +324,13 @@ function App() {
     };
   }, [prefs.scene, prefs.wallVersion]);
   function go(next) {
-    editMenu(false);
     setPage(next);
     setSelection(null);
     setModal("");
   }
   function openSearchResult(result) {
-    go(result.page);
+    if (result.page === "library" || result.page === "photos") setCollectionTab(result.page);
+    go(result.page === "photos" ? "library" : result.page);
     setSelection({ ...result, navigationId: uuid() });
   }
   function assign(next) {
@@ -377,7 +373,13 @@ function App() {
     await run(async () => {
       const row = await locked.store.read();
       if (epoch.current !== token) return;
-      if (!row) throw Error(translate("Хранилище недоступно"));
+      if (!row) {
+        if (old.store.client) {
+          const status = await old.store.client.rpc("kystik_session_active");
+          if (status.data === false && old === current.current) logout();
+        }
+        throw Error(translate("Хранилище недоступно"));
+      }
 
       if (byPin && (row.box.wrapped !== locked.row.box.wrapped || row.box.salt !== locked.row.box.salt)) {
         setPin(null);
@@ -612,6 +614,7 @@ function App() {
     desktop.addEventListener("message", receive);
     return () => desktop.removeEventListener("message", receive);
   }, [data, remote]);
+  useTrashCleanup({session,current,save,run,clock,busy});
   const title = sections.find((s) => s[0] === page)?.[1];
   const context = {
     openSearchResult,
@@ -695,6 +698,11 @@ function App() {
         <div className="toolbar">
           {session && !locked && (
             <>
+              <button className="accountBadge" aria-label={translate("Профиль")} onClick={() => setModal("profile")}>
+                {!prefs.stream && data.avatar?.startsWith("data:image/jpeg;base64,")
+                  ? <img src={data.avatar} alt=""/> : <UserRound size={17}/>}
+                <span>{mask("hideNames",data.plan)}</span>
+              </button>
               {prefs.showStatus && (
                 <span className={"status " + (!online ? "offline" : "")}>
                   <i />
@@ -967,36 +975,12 @@ function App() {
             }
           </form>
         ) : page === "home" ? (
-          <section className="home">
-            <div className="welcome">
-              <div>
-                {prefs.showDate && (
-                  <div className="eyebrow">
-                    {new Date(clock).toLocaleDateString(
-                      document.documentElement.lang,
-                      { weekday: "long", day: "numeric", month: "long" },
-                    )}
-                  </div>
-                )}
-                <h2>
-                  {translate("Привет,")}{" "}
-                  <span>{mask("hideNames", data.name)}</span>
-                </h2>
-              </div>
-              <button className="profile" onClick={() => setModal("profile")}>
-                {!prefs.stream && data.avatar?.startsWith("data:image/jpeg;base64,")
-                  ? <img className="profileAvatar" src={data.avatar} alt="" /> : <UserRound />}
-                <span>{mask("hideNames",data.plan)}</span>
-                <ChevronRight size={16} />
-              </button>
+          <section className="launchpad">
+            <div className="salute">
+              {prefs.showDate && <div className="eyebrow">{new Date(clock).toLocaleDateString(language,{weekday:"long",day:"numeric",month:"long"})}</div>}
+              <h2>{translate("Привет,")} <span>{mask("hideNames",data.name)}</span></h2>
             </div>
-            {!hide && (
-              <button className="homeSearch" disabled={busy} onClick={() => setModal("search")}>
-                <Search /> <span>{translate("Поиск по хранилищу")}</span> <kbd>Ctrl K</kbd>
-              </button>
-            )}
-            <HomeTiles {...context} sections={sections} order={tileOrder} setOrder={setTileOrder}
-              editing={editingMenu} edit={editMenu} change={change}/>
+            <HomeTiles {...context} sections={sections} order={tileOrder} setOrder={setTileOrder}/>
           </section>
         ) : (
           <section className="workspace" key={page}>
@@ -1014,13 +998,15 @@ function App() {
                 action={refresh}
               />
             </div>
-            {page === "starred" || page === "trash" ? <SavedItems {...context} trash={page === "trash"}/>
-              : page === "generator" ? <Generator {...context}/>
-              : page === "devices" ? <Devices {...context}/>
-              : page === "tools" ? <ScriptList prefs={prefs} mask={mask}/>
-              : page === "files"
-              ? <FilesPanel key={selection?.navigationId ?? "files"} {...context} selection={selection} />
-              : <Workspace key={selection?.navigationId ?? page} {...context} page={page} selectedId={selection?.id} />}
+            {page === "library" ? <>
+              <nav className="subNav" aria-label={title}>
+                {[["library","Записи",Library],["photos","Фото",Images],["trash","Корзина",Trash2]].map(([key,label,Symbol]) =>
+                  <button key={key} disabled={busy} aria-pressed={collectionTab===key} onClick={() => {setSelection(null);setCollectionTab(key)}}><Symbol/>{translate(label)}</button>)}
+              </nav>
+              {collectionTab === "trash" ? <SavedItems {...context}/> :
+                <Workspace {...context} key={selection?.navigationId ?? collectionTab} page={collectionTab} selectedId={selection?.id}/>}
+            </> : page === "utilities" ? <Utilities {...context}/> :
+              <FilesPanel key={selection?.navigationId ?? "files"} {...context} selection={selection}/>}
           </section>
         )}
       </main>
@@ -1035,6 +1021,7 @@ function App() {
                 ? translate("Облачный профиль")
                 : translate("Локальный профиль")}
         </span>
+        <UpdateNotice {...context}/>
         {prefs.showClock && (
           <time>
             {new Date(clock).toLocaleTimeString(document.documentElement.lang, {

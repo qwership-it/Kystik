@@ -152,10 +152,10 @@ function ThemePreview({ scene, animate, speed }) {
 
 function Gallery({ prefs, setPrefs, photo }) {
   const themes = getThemes();
-  const [group, setGroup] = state("Все");
-  const favorites = prefs.favorites.filter(id => themes[id]);
+  const [group, setGroup] = useSetting("backgroundGroup","Все");
+
   const all = [...new Set(Object.values(themeGroups).flat())];
-  const visible = group === "Все" ? all : group === "Избранное" ? favorites : themeGroups[group];
+  const visible = group === "Все" ? all : themeGroups[group];
   function apply(id) {
     const { color, stars, round } = themes[id];
     setPrefs({ ...prefs, scene: id, accent: color, stars, round });
@@ -163,10 +163,6 @@ function Gallery({ prefs, setPrefs, photo }) {
   function surprise() {
     const choices = visible.filter(id => id !== prefs.scene);
     if (choices.length) apply(choices[Math.floor(Math.random() * choices.length)]);
-  }
-  function favorite(id) {
-    const ids = favorites.includes(id) ? favorites.filter(key => key !== id) : [...favorites, id];
-    setPrefs({ ...prefs, favorites: ids });
   }
   return <>
     <div className="designs">
@@ -178,7 +174,7 @@ function Gallery({ prefs, setPrefs, photo }) {
     </div>
     <div className="galleryTools">
       <Choice label={translate("Категория фонов")} value={group} onChange={setGroup}
-        options={["Все", ...Object.keys(themeGroups), "Избранное"].map(name => [name, translate(name)])} />
+        options={["Все", ...Object.keys(themeGroups)].map(name => [name, translate(name)])} />
       <span className="spacer" />
       <Icon icon={Shuffle} title={translate("Случайная тема")} action={surprise}
         disabled={!visible.some(id => id !== prefs.scene)} />
@@ -190,16 +186,12 @@ function Gallery({ prefs, setPrefs, photo }) {
     <div className="scenes">
       {visible.map(id => {
         const theme = themes[id];
-        const liked = favorites.includes(id);
+
         return <div className="sceneCard" key={id}>
           <button aria-pressed={prefs.scene === id} className="scene" onClick={() => apply(id)}>
             <ThemePreview scene={id} animate={prefs.motion && prefs.scene === id && !prefs.lightweight} speed={prefs.speed} />
             <strong><i style={{ background: theme.color }} />{theme.name}</strong>
             {prefs.scene === id && <Check />}
-          </button>
-          <button className="starTheme" aria-pressed={liked} onClick={() => favorite(id)}
-            aria-label={translate("Избранное") + " · " + theme.name}>
-            <Star fill={liked ? "currentColor" : "none"} />
           </button>
         </div>;
       })}
@@ -219,7 +211,9 @@ function Settings({
   tab,
 }) {
   const photo = ref();
-  const [view, setView] = state(tab === "cloud" ? "sync" : "style");
+  const [lastView, setLastView] = useSetting("settingsTab","style");
+  const [view, showView] = state(tab === "cloud" ? "sync" : lastView);
+  function setView(key) { setLastView(key); showView(key); }
   const tabs = [
     ["style", translate("Темы"), Palette],
     ["menu", translate("Интерфейс"), Settings2],
@@ -418,6 +412,8 @@ function Settings({
             {toggle("showDate", translate("Дата над приветствием"))}
             {toggle("showStatus", translate("Статус подключения"))}
             {toggle("showClock", translate("Часы"))}
+            {desktop && toggle("autoUpdate", translate("Автообновление из GitHub"))}
+            {desktop && <button onClick={()=>window.dispatchEvent(new Event("kystik-check"))}><RefreshCw/>{translate("Проверить обновления")}</button>}
             {prefs.showClock && toggle("seconds", translate("Секунды"))}
           </>
         )}
@@ -596,6 +592,8 @@ function Profile({
       {prefs.stream ? (
         <p>{translate("Для редактирования профиля отключите режим стрима.")}</p>
       ) : (
+        edit === "devices" ? <Devices {...{session,run,busy,notify}} back={() => setEdit("main")}/> :
+        edit === "backup" ? <Backups {...{session,run,busy,notify,save}} back={() => setEdit("main")}/> :
         <form onSubmit={submit} key={edit + account}>
           {edit === "main" ? (
             <>
@@ -665,6 +663,8 @@ function Profile({
           </button>
           {edit === "main" ? (
             <>
+              {remote && <button type="button" onClick={() => setEdit("devices")}><Laptop/>{translate("Устройства")}</button>}
+              <button type="button" onClick={() => setEdit("backup")}><FolderClosed/>{translate("Резервные копии")}</button>
               <button type="button" onClick={() => setEdit("master")}>
                 {translate("Сменить мастер-пароль")}
               </button>
@@ -854,7 +854,9 @@ function externalUrl(text) {
 }
 
 function FilesPanel(props) {
-  const [external, setExternal] = state(!!props.selection?.external);
+  const [rememberExternal, remember] = useSetting("external",false);
+  const [external, pickExternal] = state(props.selection ? !!props.selection.external : rememberExternal);
+  function setExternal(next) { remember(next); pickExternal(next); }
   const tabs = (
       <div className="seg fileTabs" role="group" aria-label={translate("Файлы")}>
         <button className={!external ? "selected" : ""} aria-pressed={!external}
@@ -1291,7 +1293,7 @@ function Workspace({
   const visible = matching.filter(entry => {
     if (filter === "all") return true;
     if (!photoSection) return getKind(entry) === filter;
-    if (filter === "favorites") return entry.favorite;
+
     if (filter === "unsorted") return !entry.album;
     return entry.album === filter.slice(6);
   });
@@ -1383,7 +1385,7 @@ function Workspace({
         )}
         {items.length > 0 && <div className="typeFilters">
           <Choice label={translate("Тип")} value={filter} disabled={!!draft || busy}
-            options={photoSection ? [["all",translate("Все фото")],["favorites",translate("Избранное")],["unsorted",translate("Без альбома")],...albums.map(album => ["album:"+album,mask("hideNames",album)])] : [["all", translate("Все типы")], ...groups]}
+            options={photoSection ? [["all",translate("Все фото")],["unsorted",translate("Без альбома")],...albums.map(album => ["album:"+album,mask("hideNames",album)])] : [["all", translate("Все типы")], ...groups]}
             onChange={value => {
               setFilter(value);
               changePage(0);
@@ -1469,11 +1471,6 @@ function Workspace({
           <>
             <div className="row">
               <h3>{mask("hideNames", item.title)}</h3>
-              <button type="button" className="icon favoriteAction" aria-pressed={!!item.favorite}
-                aria-label={translate(item.favorite ? "Убрать из избранного" : "В избранное")} disabled={busy}
-                onClick={() => run(() => save({...data,[page]:data[page].map(row => row.id === chosen ? {...row,favorite:!row.favorite} : row)}))}>
-                <Star fill={item.favorite ? "currentColor" : "none"}/>
-              </button>
               <Icon icon={item.pinned ? PinOff : Pin} disabled={busy}
                 title={translate(item.pinned ? "Открепить" : "Закрепить")}
                 action={() => run(() => save({ ...data, [page]: data[page].map(row =>
