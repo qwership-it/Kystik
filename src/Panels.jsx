@@ -732,10 +732,30 @@ function normalized(text) {
   return text.normalize("NFKC").toLowerCase().replaceAll("ё", "е");
 }
 
+function fileKind(file) {
+  const name = file.title.toLowerCase();
+  if (file.imageType || /\.(jpe?g|png|gif|webp|avif)$/.test(name)) return "photos";
+  if (/\.(mp4|mov|mkv|avi|webm|m4v)$/.test(name)) return "videos";
+  if (/\.(mp3|wav|flac|ogg|m4a|aac)$/.test(name)) return "audio";
+  if (/\.(pdf|docx?|xlsx?|pptx?|od[stp]|txt|md|csv|rtf)$/.test(name)) return "docs";
+  if (/\.(zip|7z|rar|tar|gz|bz2|xz)$/.test(name)) return "archives";
+  return "other";
+}
+
+const fileGroups = [
+  ["photos", "Фотографии"], ["videos", "Видео"], ["audio", "Аудио"],
+  ["docs", "Документы"], ["archives", "Архивы"], ["other", "Другие файлы"],
+];
+const PAGE_SIZE = 12;
+
 function VaultSearch({ data, onSelect }) {
   const [query, setQuery] = state("");
+  const [kind, setKind] = state("all");
   const [active, setActive] = state(0);
   const hits = ref();
+  const categories = [...entryTypes().map(([key, label]) => [key, label]),
+    ...fileGroups.map(([key, label]) => [key, translate(label)]),
+    ["external", translate("Внешние источники")]];
   const index = memo(() => {
     const rows = [];
     function add(entry, page, label, fields = [], extra = {}) {
@@ -745,7 +765,7 @@ function VaultSearch({ data, onSelect }) {
         page,
         label,
         updated: entry.updated ?? 0,
-        text: normalized([entry.title, ...fields].join(" ")),
+        text: normalized([entry.title, label, ...fields].join(" ")),
         ...extra,
       });
     }
@@ -754,25 +774,31 @@ function VaultSearch({ data, onSelect }) {
         const fields = kind === "notes" ? [entry.body]
           : kind === "threads" ? entry.messages.map(message => message.text)
           : kind === "links" ? [entry.url] : [];
-        add(entry, "library", label, fields);
+        add(entry, "library", label, fields, { kind });
       }
     }
-    for (const file of data.files) add(file, "files", translate("Файлы"));
+    for (const file of data.files) {
+      const kind = fileKind(file);
+      const label = fileGroups.find(([key]) => key === kind)[1];
+      add(file, "files", translate(label), [label, kind === "photos" ? "фото photo pictures" : ""], { kind });
+    }
     const sources = [...storagePresets, ...(data.externalSources ?? [])];
     for (const source of sources) {
       add(source, "files", translate("Внешние источники"), [source.url],
-        { external: true, sourceId: source.id });
+        { external: true, sourceId: source.id, kind: "external" });
     }
     for (const file of data.externalFiles ?? []) {
       const source = sources.find(item => item.id === file.sourceId);
       add(file, "files", source?.title ?? translate("Внешние источники"), [file.url, source?.title],
-        { external: true, sourceId: file.sourceId });
+        { external: true, sourceId: file.sourceId, kind: "external" });
     }
     return rows;
   }, [data]);
 
   const terms = normalized(query.trim()).split(/\s+/).filter(Boolean);
-  const matching = terms.length ? index.filter(row => terms.every(term => row.text.includes(term))) : [];
+  const searching = terms.length > 0 || kind !== "all";
+  const matching = searching ? index.filter(row =>
+    (kind === "all" || row.kind === kind) && terms.every(term => row.text.includes(term))) : [];
   matching.sort((a, b) => {
     const term = terms[0];
     const starts = row => normalized(row.title).startsWith(term);
@@ -800,6 +826,9 @@ function VaultSearch({ data, onSelect }) {
           value={query} maxLength={200} placeholder={translate("Название, текст или ссылка")}
           onKeyDown={move} onChange={e => { setQuery(e.target.value); setActive(0); }} />
       </label>
+      <Choice label={translate("Тип")} value={kind}
+        options={[["all", translate("Все типы")], ...categories]}
+        onChange={value => { setKind(value); setActive(0); }} />
       {results.length > 0 ? (
         <div className="searchResults" ref={hits}>
           {results.map((result, index) => (
@@ -810,7 +839,7 @@ function VaultSearch({ data, onSelect }) {
             </button>
           ))}
         </div>
-      ) : <p>{translate(terms.length ? "Ничего не найдено" : "Введите запрос для поиска")}</p>}
+      ) : <p>{translate(searching ? "Ничего не найдено" : "Введите запрос для поиска")}</p>}
       {matching.length > results.length && <small>{translate("Уточните запрос, чтобы увидеть больше результатов")}</small>}
     </form>
   );
@@ -1026,9 +1055,15 @@ function Workspace({
     [message, setMessage] = state("");
   useConceal(reveal, setReveal);
   const [preview, setPreview] = state(null);
+  const [galleryId, setGalleryId] = state(null);
+  const [filter, setFilter] = state("all");
+  const [listPage, setListPage] = state(() =>
+    Math.floor(Math.max(0, items.findIndex(entry => entry.id === selectedId)) / PAGE_SIZE));
   const streaming = ref(prefs.stream);
   streaming.current = prefs.stream;
-  effect(() => { if (prefs.stream) setPreview(null); }, [prefs.stream]);
+  effect(() => {
+    if (prefs.stream) { setPreview(null); setGalleryId(null); }
+  }, [prefs.stream]);
   const fileRef = ref(),
     scroll = ref();
   const item = items.find((a) => a.id === chosen);
@@ -1151,6 +1186,9 @@ function Workspace({
         committing=true
         update("Сохранение",100,false)
         await put({id,title,key,size:entry.size,...(imageType ? {imageType} : {})})
+        setFilter("all");
+        setQuery("");
+        changePage(0);
         choose(id)
         if(imageType && !prefs.stream && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)})
         notify(translate("Файл загружен"))
@@ -1231,6 +1269,25 @@ function Workspace({
     />
   );
   const used=data.files.reduce((sum,file)=>sum+file.size,0)
+  const groups = file ? fileGroups.map(([key, label]) => [key, translate(label)])
+    : types.map(([key, label]) => [key, label]);
+  const getKind = file ? fileKind : entry => entry.kind;
+  const matching = items.filter(entry => normalized(entry.title).includes(normalized(query.trim())));
+  const visible = matching.filter(entry => filter === "all" || getKind(entry) === filter);
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(listPage, pageCount - 1);
+  const photos = file ? matching.filter(entry => fileKind(entry) === "photos") : [];
+  const photoIndex = photos.findIndex(entry => entry.id === galleryId);
+  function showPhoto(entry) {
+    if (!entry || busy || streaming.current) return;
+    setGalleryId(entry.id);
+    if (preview?.id !== entry.id) run(() => moveFile("preview", entry));
+  }
+  function changePage(next) {
+    setListPage(next);
+    if (entryList.current) entryList.current.scrollTop = 0;
+  }
+  const entryList = ref(null);
   return (
     <div className={file ? "split filesLayout" : "split"}>
       <aside>
@@ -1273,13 +1330,26 @@ function Workspace({
               placeholder={translate("Поиск")}
               type={prefs.stream ? "password" : "search"}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); changePage(0); }}
             />
           </div>
         )}
-        <div className="entries">
-          {items
-            .filter((a) => a.title.toLowerCase().includes(query.toLowerCase()))
+        {items.length > 0 && <div className="typeFilters">
+          <Choice label={translate("Тип")} value={filter} disabled={!!draft || busy}
+            options={[["all", translate("Все типы")], ...groups]}
+            onChange={value => {
+              setFilter(value);
+              changePage(0);
+              if (!item || (value !== "all" && getKind(item) !== value))
+                choose(matching.find(entry => value === "all" || getKind(entry) === value)?.id);
+            }} />
+          {photos.length > 0 && !prefs.stream && (filter === "photos" || filter === "all") &&
+            <button type="button" disabled={busy} onClick={() => showPhoto(photos.find(entry => entry.id === chosen) ?? photos[0])}>
+              <ImagePlus />{translate("Галерея")} <small>{photos.length}</small>
+            </button>}
+        </div>}
+        <div className="entries" ref={entryList}>
+          {visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
             .map((a) => (
               <button
                 key={a.id}
@@ -1288,10 +1358,16 @@ function Workspace({
                 onClick={() => choose(a.id)}
               >
                 <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
-                <small>{library?types.find(([k])=>k===a.kind)[1]+' · ':''}{stamp(a.updated)}</small>
+                <small>{groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
               </button>
             ))}
+          {items.length > 0 && visible.length === 0 && <small>{translate("Ничего не найдено")}</small>}
         </div>
+        {pageCount > 1 && <div className="entryPaging">
+          <button type="button" aria-label={translate("Назад")} disabled={!currentPage} onClick={() => changePage(currentPage - 1)}>‹</button>
+          <span aria-live="polite">{currentPage + 1} / {pageCount}</span>
+          <button type="button" aria-label={translate("Далее")} disabled={currentPage + 1 === pageCount} onClick={() => changePage(currentPage + 1)}>›</button>
+        </div>}
       </aside>
       <article>
         {transfer?<div className="transfer"><div className="row">{transfer.direction==='upload'?<CloudUpload/>:<FileDown/>}<strong>{transfer.label}</strong><span className="spacer"/>{transfer.percent}%</div>
@@ -1441,7 +1517,7 @@ function Workspace({
                   {formatSize(item.size)} ·{" "}
                   {remote ? translate("Облако") : translate("На устройстве")}
                 </p>
-                {!prefs.stream && (item.imageType || /\.(jpe?g|png|gif|webp|avif)$/i.test(item.title)) &&
+                {!prefs.stream && fileKind(item) === "photos" &&
                   (preview?.id === item.id
                   ? <PhotoViewer blob={preview.blob} onHide={()=>setPreview(null)} />
                   : <button className="viewPhoto" type="button" disabled={busy} onClick={()=>run(()=>moveFile("preview",item))}>
@@ -1484,6 +1560,15 @@ function Workspace({
           </div>
         )}
       </article>
+      {!prefs.stream && photoIndex >= 0 &&
+        <PhotoGallery title={mask("hideNames", photos[photoIndex].title)} position={photoIndex}
+          total={photos.length} busy={busy} transfer={transfer}
+          blob={preview?.id === galleryId ? preview.blob : null}
+          onMove={step => showPhoto(photos[photoIndex + step])}
+          onClose={() => {
+            if (transfer?.direction === "preview") control.current?.abort();
+            setGalleryId(null);
+          }} />}
     </div>
   );
 }

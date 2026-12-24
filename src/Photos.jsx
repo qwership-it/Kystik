@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ImagePlus, Maximize2, UserRound, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Maximize2, UserRound, X } from "lucide-react";
 import { translate as t } from "./language";
 
 export const photoAccept = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -80,4 +80,50 @@ export function PhotoViewer({blob,onHide}) {
       <button className="icon" aria-label={t("Закрыть фото")} type="button"><X/></button>
     </dialog>}
   </div>;
+}
+
+export function PhotoGallery({title, position, total, busy, transfer, blob, onMove, onClose}) {
+  const dialog = useRef(null);
+  const [image, setImage] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  useEffect(() => {
+    setFailed(false);
+    if (!blob) { setImage(null); return; }
+    const url = URL.createObjectURL(blob);
+    setImage({ blob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+
+  function navigate(e) {
+    if (!["ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") onClose();
+    else if (!busy) onMove(e.key === "ArrowLeft" ? -1 : 1);
+  }
+
+  return <dialog ref={dialog} className="photoGallery" aria-label={t("Галерея")}
+    onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={navigate}>
+    <header>
+      <strong>{title}</strong>
+      <span aria-live="polite">{position + 1} / {total}</span>
+      <button type="button" className="icon" aria-label={t("Закрыть фото")} onClick={onClose}><X /></button>
+    </header>
+    <div className="galleryStage">
+      {image && image.blob === blob && !failed
+        ? <img src={image.url} alt={title} onError={() => setFailed(true)} />
+        : <p role="status">{busy && !failed
+          ? `${transfer?.label ?? t("Загрузка фото…")} ${transfer ? transfer.percent + "%" : ""}`
+          : t("Не удалось открыть фото")}</p>}
+    </div>
+    <footer>
+      <button type="button" aria-label={t("Предыдущее фото")} disabled={!position || busy} onClick={() => onMove(-1)}><ChevronLeft /></button>
+      <button type="button" aria-label={t("Следующее фото")} disabled={position + 1 === total || busy} onClick={() => onMove(1)}><ChevronRight /></button>
+    </footer>
+  </dialog>;
 }

@@ -54,7 +54,7 @@ import "@fontsource/oswald/latin-700.css";
 import "./style.css";
 import "./motion.css";
 import "./skins.css";
-import { AvatarEditor, PhotoViewer, photoType, photoAccept } from "./Photos";
+import { AvatarEditor, PhotoGallery, PhotoViewer, photoType, photoAccept } from "./Photos";
 import "./files.css";
 
 const desktop = window.chrome?.webview;

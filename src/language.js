@@ -1,4 +1,7 @@
 const english = {
+  "Тип":"Type","Все типы":"All types","Фотографии":"Photos","Видео":"Videos","Аудио":"Audio",
+  "Документы":"Documents","Архивы":"Archives","Другие файлы":"Other files","Галерея":"Gallery",
+  "Предыдущее фото":"Previous photo","Следующее фото":"Next photo","Загрузка фото…":"Loading photo…","Далее":"Next",
   "Добавить фото":"Add photo","Фото":"Photo","Файл":"File","Посмотреть фото":"View photo",
   "Увеличить фото":"Enlarge photo","Скрыть фото":"Hide photo","Закрыть фото":"Close photo",
   "Изменить фото":"Change photo","Убрать фото":"Remove photo","Формат фото не поддерживается":"Unsupported image format",
