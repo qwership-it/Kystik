@@ -1,0 +1,32 @@
+# Produced locally
+node_modules/
+web/
+*.exe
+*.apk
+*.zip
+*.log
+*.tmp
+build/
+dist/
+.gradle/
+*.local
+local.properties
+# Device profile and credentials
+Profile/
+WebView/
+Kystik.portable/
+.env*
+*.p12
+*.pfx
+*.pem
+*.jks
+*.keystore
+*.key
+*.kdbx
+*.sqlite*
+*.db
+/secrets/
+/private/
+/backups/
+/uploads/
+/photos/

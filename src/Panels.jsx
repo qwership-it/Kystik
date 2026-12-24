@@ -1,0 +1,1568 @@
+const getThemes = () => ({
+  terra: { name: translate("Терра"), color:"#76dafa", round:20, stars:true, tone:"#0b4054" },
+  express: { name: translate("Экспресс"), color:"#f2b3dc", round:16, stars:false, tone:"#4c2548" },
+  titania: { name: translate("Титания"), color: "#77edf1", round: 22, stars: true, tone: "#103b50" },
+  vulcan: { name: translate("Вулкан"), color: "#ff976c", round: 10, stars: true, tone: "#542425" },
+  wave: { name: translate("Синтвейв"), color: "#ff9acc", round: 12, stars: true, tone: "#502455" },
+  signal: { name: translate("Маяк"), color: "#ffda99", round: 14, stars: true, tone: "#284051" },
+  pearl: { name: translate("Перламутр"), color: "#a7e6ff", round: 26, stars: false, tone: "#303e66" },
+  lotus: { name: translate("Лотос"), color: "#ffb9cf", round: 22, stars: false, tone: "#542440" },
+  sand: { name: translate("Барханы"), color: "#efcb91", round: 16, stars: false, tone: "#51362f" },
+  rain: { name: translate("Матрица"), color: "#7ff6b0", round: 5, stars: false, tone: "#0f3828" },
+  orbit: {
+    name: translate("Орбита"),
+    color: "#98c8ff",
+    round: 18,
+    stars: true,
+  },
+  aurora: {
+    name: translate("Сияние"),
+    color: "#77ebcd",
+    round: 25,
+    stars: true,
+  },
+  sunset: {
+    name: translate("Закат"),
+    color: "#ffbb91",
+    round: 12,
+    stars: false,
+  },
+  dunes: { name: translate("Шёлк"), color: "#cfb3ff", round: 28, stars: false },
+  nebula: { name: translate("Туманность"), color: "#e5a9ff", round: 21, stars: true, tone: "#482346" },
+  eclipse: { name: translate("Затмение"), color: "#ffc28b", round: 14, stars: true, tone: "#45281d" },
+  ocean: { name: translate("Глубина"), color: "#89e8ea", round: 24, stars: false, tone: "#184753" },
+  glacier: { name: translate("Ледник"), color: "#ceeaff", round: 10, stars: false, tone: "#35536d" },
+  forest: { name: translate("Лес"), color: "#b1dca6", round: 18, stars: false, tone: "#284639" },
+  ember: { name: translate("Угли"), color: "#ff9d87", round: 16, stars: false, tone: "#513037" },
+  city: { name: translate("Ночной город"), color: "#b1c7ff", round: 12, stars: false, tone: "#2b3455" },
+  blossom: { name: translate("Сакура"), color: "#fac1d4", round: 24, stars: false, tone: "#512d47" },
+  moonlake: { name: translate("Лунное озеро"), color: "#c5d5fc", round: 20, stars: false, tone: "#2f3d58" },
+  topography: { name: translate("Топография"), color: "#97e3c9", round: 9, stars: false, tone: "#243e40" },
+  obsidian: { name: translate("Обсидиан"), color: "#d0baff", round: 7, stars: false, tone: "#392e4e" },
+  fireflies: { name: translate("Светлячки"), color: "#e7df9d", round: 21, stars: false, tone: "#344132" },
+  black: {
+    name: translate("Графит"),
+    color: "#eeeef2",
+    round: 6,
+    stars: false,
+  },
+});
+const themeGroups = {
+  "Новые": ["terra", "express", "titania", "vulcan", "wave", "signal", "pearl", "lotus", "sand", "rain"],
+  "Космос": ["terra", "titania", "vulcan", "orbit", "nebula", "eclipse", "aurora"],
+  "Природа": ["forest", "glacier", "blossom", "moonlake", "ocean", "sunset", "ember", "fireflies"],
+  "Стиль": ["city", "dunes", "obsidian", "topography", "black"],
+};
+
+const designs = [
+  ["glass", "Стекло", Layers],
+  ["studio", "Студия", Columns2],
+  ["console", "Терминал", SquareTerminal],
+  ["classic", "Классика", PanelsTopLeft],
+  ["neon", "Неон", Zap],
+  ["folio", "Атлас", BookOpen],
+  ["compact", "Компакт", List],
+  ["arc", "Капсула", Orbit],
+  ["vista", "Панорама", GalleryHorizontal],
+  ["outline", "Контур", Scan],
+  ["dock", "Док", PanelBottom],
+  ["mosaic", "Мозаика", LayoutDashboard],
+];
+
+const thumbnails = new Map();
+const previewQueue = new Set();
+function paintNext() {
+  const end = performance.now() + 5;
+  for (const draw of previewQueue) {
+    previewQueue.delete(draw);
+    draw();
+    if (performance.now() >= end) break;
+  }
+  if (previewQueue.size) requestAnimationFrame(paintNext);
+}
+function ThemePreview({ scene, animate, speed }) {
+  const canvas = ref();
+  effect(() => {
+    const target = canvas.current;
+    const paint = () => {
+      if (!thumbnails.has(scene)) {
+        const image = document.createElement("canvas");
+        sky(image, scene, .16);
+        if (isPlanet(scene)) {
+          const globe = document.createElement("canvas");
+          planetRenderer(globe, scene, 110)(0);
+          image.getContext("2d").drawImage(globe, 1219, 506, 722, 722);
+        }
+        thumbnails.set(scene, image);
+      }
+      const cached = thumbnails.get(scene);
+      target.width = cached.width;
+      target.height = cached.height;
+      target.getContext("2d").drawImage(cached, 0, 0);
+    };
+    if (thumbnails.has(scene)) { paint(); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      if (!previewQueue.size) requestAnimationFrame(paintNext);
+      previewQueue.add(paint);
+    }, { root: target.closest(".options"), rootMargin: "60px" });
+    observer.observe(target);
+    return () => { observer.disconnect(); previewQueue.delete(paint); };
+  }, [scene]);
+  effect(() => {
+    if (!animate || !isPlanet(scene)) return;
+    const target = canvas.current;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const globe = document.createElement("canvas");
+    const ringLayer = scene === "orbit" ? document.createElement("canvas") : null;
+    const ringPreview = ringLayer && ringField(ringLayer,true,true);
+    let draw, frame, last = 0;
+    function tick(time) {
+      if (reduced.matches) return;
+      const cached = thumbnails.get(scene);
+      if (cached && time - last >= 40) {
+        draw ??= planetRenderer(globe, scene, 110);
+        draw((time * speed / 48000) % 1);
+        const ctx = target.getContext("2d");
+        ctx.drawImage(cached, 0, 0);
+        if (ringPreview) {
+          ringPreview(time * speed / 1000);
+          ctx.save();
+          ctx.scale(.16,.16);
+          ctx.translate(1580,867);
+          ctx.rotate(-.43);
+          ctx.drawImage(ringLayer,-864,-126,1728,252);
+          ctx.restore();
+        }
+        ctx.drawImage(globe, 195, 81, 115.5, 115.5);
+        last = time;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
+    });
+    observer.observe(target);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [animate, scene, speed]);
+  return <span aria-hidden="true"><canvas ref={canvas} /></span>;
+}
+
+function Gallery({ prefs, setPrefs, photo }) {
+  const themes = getThemes();
+  const [group, setGroup] = state("Все");
+  const favorites = prefs.favorites.filter(id => themes[id]);
+  const all = [...new Set(Object.values(themeGroups).flat())];
+  const visible = group === "Все" ? all : group === "Избранное" ? favorites : themeGroups[group];
+  function apply(id) {
+    const { color, stars, round } = themes[id];
+    setPrefs({ ...prefs, scene: id, accent: color, stars, round });
+  }
+  function surprise() {
+    const choices = visible.filter(id => id !== prefs.scene);
+    if (choices.length) apply(choices[Math.floor(Math.random() * choices.length)]);
+  }
+  function favorite(id) {
+    const ids = favorites.includes(id) ? favorites.filter(key => key !== id) : [...favorites, id];
+    setPrefs({ ...prefs, favorites: ids });
+  }
+  return <>
+    <div className="designs">
+      {designs.map(([id, label, Symbol]) =>
+        <button key={id} aria-pressed={prefs.design === id} onClick={() => setPrefs({ ...prefs, design: id })}>
+          <Symbol />{translate(label)}
+        </button>
+      )}
+    </div>
+    <div className="galleryTools">
+      <Choice label={translate("Категория фонов")} value={group} onChange={setGroup}
+        options={["Все", ...Object.keys(themeGroups), "Избранное"].map(name => [name, translate(name)])} />
+      <span className="spacer" />
+      <Icon icon={Shuffle} title={translate("Случайная тема")} action={surprise}
+        disabled={!visible.some(id => id !== prefs.scene)} />
+      <button onClick={() => photo.current.click()} aria-pressed={prefs.scene === "photo"}>
+        <Upload />{translate("Свой фон")}
+      </button>
+    </div>
+    {!visible.length && <small>{translate("Нажмите звезду на понравившейся теме")}</small>}
+    <div className="scenes">
+      {visible.map(id => {
+        const theme = themes[id];
+        const liked = favorites.includes(id);
+        return <div className="sceneCard" key={id}>
+          <button aria-pressed={prefs.scene === id} className="scene" onClick={() => apply(id)}>
+            <ThemePreview scene={id} animate={prefs.motion && prefs.scene === id && !prefs.lightweight} speed={prefs.speed} />
+            <strong><i style={{ background: theme.color }} />{theme.name}</strong>
+            {prefs.scene === id && <Check />}
+          </button>
+          <button className="starTheme" aria-pressed={liked} onClick={() => favorite(id)}
+            aria-label={translate("Избранное") + " · " + theme.name}>
+            <Star fill={liked ? "currentColor" : "none"} />
+          </button>
+        </div>;
+      })}
+    </div>
+  </>;
+}
+
+function Settings({
+  prefs,
+  change,
+  session,
+  setPrefs,
+  pin,
+  setPin,
+  notify,
+  run,
+  tab,
+}) {
+  const photo = ref();
+  const [view, setView] = state(tab === "cloud" ? "sync" : "style");
+  const tabs = [
+    ["style", translate("Темы"), Palette],
+    ["menu", translate("Интерфейс"), Settings2],
+    ["lock", translate("Вход"), LockKeyhole],
+    ["privacy", translate("Стрим"), ShieldCheck],
+    ["sync", translate("Облако"), Cloud],
+  ];
+  const toggle = (key, label) => (
+    <Toggle value={prefs[key]} change={(v) => change(key, v)}>
+      {label}
+    </Toggle>
+  );
+  function step(key, label, min, max, delta, suffix) {
+    const value = prefs[key];
+    return (
+      <div className="setting" key={key}>
+        <span>{label}</span>
+        <div className="stepper">
+          <button
+            aria-label={translate("Уменьшить —") + " " + label}
+            disabled={value <= min}
+            onClick={() => change(key, Math.max(min, value - delta))}
+          >
+            <Minus />
+          </button>
+          <output>
+            {value}
+            {suffix}
+          </output>
+          <button
+            aria-label={translate("Увеличить —") + " " + label}
+            disabled={value >= max}
+            onClick={() => change(key, Math.min(max, value + delta))}
+          >
+            <Plus />
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="settingsBody">
+      <nav>
+        {tabs.map(([key, title, Symbol]) => (
+          <button
+            key={key}
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+          >
+            <Symbol />
+            {title}
+          </button>
+        ))}
+      </nav>
+      <div className="options" key={view}>
+        <h3>{tabs.find((t) => t[0] === view)[1]}</h3>
+        {view === "style" && (
+          <>
+            <div className="motionTools">
+              {toggle("motion", translate("Анимации"))}
+              {toggle("lightweight", translate("Лёгкий режим"))}
+            </div>
+            {prefs.motion &&
+              step("speed", translate("Скорость движения"), 0.25, 3, 0.25, "×")}
+            <Gallery prefs={prefs} setPrefs={setPrefs} photo={photo} />
+              <input
+                ref={photo}
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => {
+                  const image = e.target.files[0];
+                  e.target.value = "";
+                  if (!image) return;
+                  run(async () => {
+                    if (
+                      !["image/png", "image/jpeg", "image/webp"].includes(
+                        image.type,
+                      ) ||
+                      image.size > 12 * 1024 * 1024
+                    )
+                      throw Error(
+                        translate("Выберите PNG, JPEG или WebP до 12 МБ"),
+                      );
+                    const preview = await createImageBitmap(image);
+                    preview.close();
+                    await vault.setWallpaper(image);
+                    setPrefs({
+                      ...prefs,
+                      scene: "photo",
+                      wallVersion: Date.now(),
+                    });
+                  });
+                }}
+              />
+            {prefs.scene === "photo" && (
+              <>
+                <small>
+                  {translate(
+                    "Фон хранится на этом устройстве и виден до входа.",
+                  )}
+                </small>
+                <DeleteAction label="Удалить свой фон" target="photo" title={translate("Свой фон")}
+                  onDelete={() => run(async () => {
+                    await vault.local.remove("background");
+                    change("scene", "orbit");
+                  })} />
+              </>
+            )}
+            <div className="row colors">
+              {translate("Акцент")} <span className="spacer" />
+              {["#98c8ff", "#bda9ff", "#80ebcb", "#ffbf83", "#f6f7fa"].map(
+                (color) => (
+                  <button
+                    aria-label={color}
+                    key={color}
+                    onClick={() => change("accent", color)}
+                    style={{ background: color }}
+                  >
+                    {prefs.accent === color && <Check size={16} />}
+                  </button>
+                ),
+              )}
+              <input
+                type="color"
+                aria-label={translate("Свой цвет")}
+                value={prefs.accent}
+                onChange={(e) => change("accent", e.target.value)}
+              />
+            </div>
+            {step("brightness", translate("Яркость фона"), 10, 120, 5, "%")}
+            {toggle("stars", translate("Звёздная пыль"))}
+            <button
+              onClick={() =>
+                setPrefs({
+                  ...prefs,
+                  ...Object.fromEntries(
+                    [
+                      "design",
+                      "layout",
+                      "round",
+                      "size",
+                      "accent",
+                      "scene",
+                      "stars",
+                      "motion",
+                      "lightweight",
+                      "speed",
+                      "brightness",
+                      "glass",
+                      "space",
+                      "blur",
+                      "typography",
+                      "showClock",
+                      "showDate",
+                      "showStatus",
+                      "seconds",
+                    ].map((k) => [k, defaults[k]]),
+                  ),
+                })
+              }
+            >
+              {translate("Вернуть исходный вид")}
+            </button>
+          </>
+        )}
+        {view === "menu" && (
+          <>
+            <div className="setting">
+              {translate("Меню")}
+              <div className="seg">
+                {["tiles", "list"].map((k) => (
+                  <button
+                    key={k}
+                    className={prefs.layout === k ? "selected" : ""}
+                    onClick={() => change("layout", k)}
+                  >
+                    {k === "tiles" ? translate("Плитки") : translate("Список")}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="setting">
+              {translate("Шрифт")}
+              <Choice label={translate("Шрифт")} value={prefs.typography} fonts
+                onChange={value => change("typography", value)}
+                options={["Manrope Variable", "Segoe UI", "Arial", "Georgia", "Consolas", "Tahoma", "Verdana", "Trebuchet MS"]
+                  .map(font => [font, font === "Manrope Variable" ? "Manrope" : font])} />
+            </div>
+            <ShortcutSetting value={prefs.deleteKey} change={key => change("deleteKey",key)} />
+            {step("round", translate("Скругление"), 0, 36, 3, " px")}
+            {step("size", translate("Масштаб меню"), 80, 115, 5, "%")}
+            {step("space", translate("Интервал плиток"), 6, 30, 2, " px")}
+            {step("glass", translate("Плотность плиток"), 20, 100, 5, "%")}
+            {step("blur", translate("Размытие под плитками"), 0, 36, 3, " px")}
+            {toggle("showDate", translate("Дата над приветствием"))}
+            {toggle("showStatus", translate("Статус подключения"))}
+            {toggle("showClock", translate("Часы"))}
+            {prefs.showClock && toggle("seconds", translate("Секунды"))}
+          </>
+        )}
+        {view === "lock" && (
+          <>
+            <div className="setting">
+              {translate("Блокировка")}
+              <Choice label={translate("Блокировка")} value={prefs.idle}
+                onChange={value => change("idle", value)}
+                options={[0, 1, 3, 5, 10, 15, 30, 60].map(n =>
+                  [n, n ? n + " " + translate("мин") : translate("Вручную")])} />
+            </div>
+            {toggle("away", translate("Блокировать при сворачивании"))}
+            <p>
+              {translate(
+                "После простоя хранилище просит мастер-пароль или PIN. После пяти неверных PIN потребуется мастер-пароль.",
+              )}
+            </p>
+            {session ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.target;
+                  const code = form.pin.value;
+                  form.reset();
+                  run(async () => {
+                    setPin(await vault.wrap(code, session.raw));
+                    notify(translate("PIN установлен на этот сеанс"));
+                  });
+                }}
+              >
+                <Field
+                  label={translate("PIN из 4 или 6 цифр")}
+                  name="pin"
+                  inputMode="numeric"
+                  pattern="[0-9]{4}([0-9]{2})?"
+                  type="password"
+                  required
+                />
+                <button className="primary">
+                  {pin ? translate("Сменить PIN") : translate("Установить PIN")}
+                </button>
+                {pin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPin("");
+                      notify(translate("PIN выключен"));
+                    }}
+                  >
+                    {translate("Отключить PIN")}
+                  </button>
+                )}
+              </form>
+            ) : (
+              <small>{translate("Настройка PIN доступна после входа.")}</small>
+            )}
+          </>
+        )}
+        {view === "privacy" && (
+          <>
+            {toggle("stream", translate("Режим стрима"))}
+            {toggle("hideMail", translate("Скрывать почту и телефон"))}
+            {toggle("hideNames", translate("Скрывать ник и названия"))}
+            {toggle("hideTexts", translate("Скрывать тексты и ссылки"))}
+            {desktop ? (
+              <div className="setting">
+                {translate("Защита окна")}
+                <Choice label={translate("Защита окна")} value={prefs.mode}
+                  onChange={value => change("mode", value)}
+                  options={[["fields", translate("Только маскировка")],
+                    ["sensitive", translate("В разделах и при входе")], ["window", translate("Всё окно")]]} />
+              </div>
+            ) : null}
+            <p>
+              {translate(
+                "Пароли остаются скрытыми в режиме стрима. Маски видны и вам. Защита окна зависит от метода записи в Windows. Буфер обмена, системные диалоги и консоль находятся за пределами приложения.",
+              )}
+            </p>
+          </>
+        )}
+        {view === "sync" && (
+          <>
+            <strong>Supabase · Free</strong>
+            {step(
+              "interval",
+              translate("Интервал обновления"),
+              6,
+              60,
+              6,
+              " " + translate("с"),
+            )}
+            <p>
+              {translate(
+                "Для доступа с нескольких устройств выберите «Облако» при входе. Используйте один аккаунт и мастер-пароль на всех устройствах. Синхронизация открытого профиля идёт каждые",
+              )}{" "}
+              {prefs.interval} {translate("с.")}
+            </p>
+            <p>
+              {translate(
+                "Локальный профиль хранится отдельно на этом устройстве. Сервер получает зашифрованные записи и файлы. Почту для входа обрабатывает Supabase Auth.",
+              )}
+            </p>
+            <p>
+              {translate(
+                "Хранилище файлов 1 ГБ, до 49 МиБ на файл. При низкой активности возможна пауза проекта.",
+              )}
+            </p>
+            <button
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(configs.site)
+                  .then(() => notify(translate("Адрес скопирован")))
+                  .catch(() => notify(translate("Буфер обмена недоступен")));
+              }}
+            >
+              {translate("Скопировать адрес веб-версии")}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Profile({
+  data,
+  session,
+  save,
+  run,
+  remote,
+  logout,
+  notify,
+  prefs,
+  busy,
+}) {
+  const [edit, setEdit] = state("main");
+  const [avatar, setAvatar] = state(data.avatar || "");
+  const plans=['Developer','Unlimited · $99','Founder','Owner','Pro','Creator','VIP','Lifetime','Premium','Beta Tester']
+  const [plan,setPlan]=state(plans.includes(data.plan)?data.plan:'custom')
+  const [account, setAccount] = state("");
+  effect(() => {
+    if (remote)
+      session.store.client.auth
+        .getUser()
+        .then((r) => setAccount(r.data.user?.email || ""));
+  }, []);
+  async function submit(e) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      if (edit === "main") {
+        if(plan==='custom') f.plan=f.plan.trim()
+        if(!f.plan) throw Error(translate("Введите статус"))
+        if (!f.name.trim()) throw Error(translate("Введите ник"));
+        if (remote && f.email !== account) {
+          await session.store.update({ email: f.email });
+          notify(translate("Подтвердите смену почты по письму"));
+        }
+        await save({ ...data, ...f, avatar, name: f.name.trim() });
+        if (!remote || f.email === account)
+          notify(translate("Профиль сохранён"));
+      } else {
+        if (f.pass !== f.confirm) throw Error(translate("Пароли различаются"));
+        if (edit === "master") {
+          await vault.unlock(f.old, session.row.box);
+          await save(data, await vault.wrap(f.pass, session.raw));
+        } else await session.store.update({ password: f.pass });
+        notify(translate("Пароль изменён"));
+        setEdit("main");
+      }
+    });
+  }
+  return (
+    <>
+      {prefs.stream ? (
+        <p>{translate("Для редактирования профиля отключите режим стрима.")}</p>
+      ) : (
+        <form onSubmit={submit} key={edit + account}>
+          {edit === "main" ? (
+            <>
+              <AvatarEditor value={avatar} update={setAvatar} run={run} busy={busy} />
+              <Field
+                label={translate("Ник")}
+                name="name"
+                defaultValue={data.name}
+                required
+                maxLength={36}
+              />
+              <Field
+                label={translate("Почта")}
+                type="email"
+                name="email"
+                required
+                defaultValue={remote ? account : data.email}
+              />
+              <Field
+                label={translate("Телефон · по желанию")}
+                type="tel"
+                name="phone"
+                defaultValue={data.phone}
+                maxLength={30}
+              />
+              <div className="setting">
+                {translate("Статус профиля")}
+                <Choice label={translate("Статус профиля")} name={plan === "custom" ? undefined : "plan"}
+                  value={plan} onChange={setPlan}
+                  options={[...plans.map(p => [p, p]), ["custom", translate("Свой статус")]]} />
+              </div>
+              {plan==='custom'&&<Field name="plan" label={translate("Свой статус")} defaultValue={plans.includes(data.plan)?'':data.plan} maxLength={32} required/>}
+              <small>{translate("Декоративный статус без оплаты")}</small>
+            </>
+          ) : (
+            <>
+              {edit === "master" && (
+                <Field
+                  name="old"
+                  label={translate("Текущий мастер-пароль")}
+                  type="password"
+                  required
+                />
+              )}
+              <Field
+                name="pass"
+                label={
+                  edit === "master"
+                    ? translate("Новый мастер-пароль")
+                    : translate("Новый пароль аккаунта")
+                }
+                type="password"
+                required
+                minLength={12}
+              />
+              <Field
+                name="confirm"
+                label={translate("Повторите пароль")}
+                type="password"
+                required
+                minLength={12}
+              />
+            </>
+          )}
+          <button className="primary" disabled={busy || (remote && !account)}>
+            {translate("Сохранить")}
+          </button>
+          {edit === "main" ? (
+            <>
+              <button type="button" onClick={() => setEdit("master")}>
+                {translate("Сменить мастер-пароль")}
+              </button>
+              {remote && (
+                <button type="button" onClick={() => setEdit("account")}>
+                  {translate("Сменить пароль аккаунта")}
+                </button>
+              )}
+            </>
+          ) : (
+            <button type="button" onClick={() => setEdit("main")}>
+              {translate("Назад")}
+            </button>
+          )}
+        </form>
+      )}
+      <button className="danger" onClick={logout}>
+        <LogOut /> {translate("Выйти")}
+      </button>
+    </>
+  );
+}
+
+function formatSize(bytes){
+ if(bytes<1024)return bytes+" B"
+ return bytes<1048576?(bytes/1024).toFixed(1)+' KiB':(bytes/1048576).toFixed(2)+' MiB'
+}
+function ScriptList({prefs,mask}){
+ const [scripts,setScripts]=state([])
+ const [id,setId]=state(null)
+ effect(()=>{
+   function receive({data}){
+     if(!Array.isArray(data?.scripts))return
+     setScripts(data.scripts)
+     setId(data.selected||data.scripts[0]?.id)
+   }
+   desktop.addEventListener('message',receive)
+   native("scripts")
+   return ()=>desktop.removeEventListener('message',receive)
+ },[])
+ const selected=scripts.find(s=>s.id===id)
+ return <div className="split"><aside>
+  <button className="primary" onClick={()=>native('choose')}><Plus/>{translate('Добавить сценарий')}</button>
+  <div className="entries">{scripts.map(script=><button key={script.id} className={id===script.id?'selected':''} onClick={()=>setId(script.id)}><strong>{mask('hideNames',script.name)}</strong><small>{script.ext}</small></button>)}</div>
+ </aside><article>
+ {selected?<><div className="fileBanner"><FileCode2/><div><h3>{mask('hideNames',selected.name)}</h3><small>{prefs.stream?'•••••':selected.path}</small></div></div>
+ <div className="actions">
+ <button className="primary" onClick={()=>native('run:'+id)}><Play/>{translate('Запустить')}</button>
+ <button onClick={()=>native('admin:'+id)}><Shield/>{translate('От имени администратора')}</button>
+ <button onClick={()=>native('edit:'+id)}><Pencil/>{translate('Изменить')}</button>
+ <DeleteAction target={selected} hotkey={prefs.deleteKey} label="Убрать из списка"
+   title={mask("hideNames",selected.name)} description="Файл останется на компьютере." onDelete={()=>native('forget:'+id)}/>
+ </div></>:<div className="empty"><SquareTerminal size={42}/><h3>{translate('Сценарии Windows')}</h3><p>BAT · CMD · PS1</p></div>}
+ </article></div>
+}
+const storagePresets = [
+  { id: "mega", title: "MEGA", url: "https://mega.nz/" },
+  { id: "mediafire", title: "MediaFire", url: "https://www.mediafire.com/" },
+  { id: "drive", title: "Google Drive", url: "https://drive.google.com/" },
+  { id: "dropbox", title: "Dropbox", url: "https://www.dropbox.com/" },
+  { id: "onedrive", title: "OneDrive", url: "https://onedrive.live.com/" },
+];
+
+function normalized(text) {
+  return text.normalize("NFKC").toLowerCase().replaceAll("ё", "е");
+}
+
+function VaultSearch({ data, onSelect }) {
+  const [query, setQuery] = state("");
+  const [active, setActive] = state(0);
+  const hits = ref();
+  const index = memo(() => {
+    const rows = [];
+    function add(entry, page, label, fields = [], extra = {}) {
+      rows.push({
+        id: entry.id,
+        title: entry.title,
+        page,
+        label,
+        updated: entry.updated ?? 0,
+        text: normalized([entry.title, ...fields].join(" ")),
+        ...extra,
+      });
+    }
+    for (const [kind, label] of entryTypes()) {
+      for (const entry of data[kind]) {
+        const fields = kind === "notes" ? [entry.body]
+          : kind === "threads" ? entry.messages.map(message => message.text)
+          : kind === "links" ? [entry.url] : [];
+        add(entry, "library", label, fields);
+      }
+    }
+    for (const file of data.files) add(file, "files", translate("Файлы"));
+    const sources = [...storagePresets, ...(data.externalSources ?? [])];
+    for (const source of sources) {
+      add(source, "files", translate("Внешние источники"), [source.url],
+        { external: true, sourceId: source.id });
+    }
+    for (const file of data.externalFiles ?? []) {
+      const source = sources.find(item => item.id === file.sourceId);
+      add(file, "files", source?.title ?? translate("Внешние источники"), [file.url, source?.title],
+        { external: true, sourceId: file.sourceId });
+    }
+    return rows;
+  }, [data]);
+
+  const terms = normalized(query.trim()).split(/\s+/).filter(Boolean);
+  const matching = terms.length ? index.filter(row => terms.every(term => row.text.includes(term))) : [];
+  matching.sort((a, b) => {
+    const term = terms[0];
+    const starts = row => normalized(row.title).startsWith(term);
+    return Number(starts(b)) - Number(starts(a)) || b.updated - a.updated;
+  });
+  const results = matching.slice(0, 60);
+  const current = Math.min(active, Math.max(0, results.length - 1));
+
+  function move(e) {
+    if (!results.length || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const next = (current + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+    setActive(next);
+    hits.current?.children[next]?.scrollIntoView({ block: "nearest" });
+  }
+
+  return (
+    <form className="vaultSearch" onSubmit={e => {
+      e.preventDefault();
+      if (results[current]) onSelect(results[current]);
+    }}>
+      <label className="search vaultSearchField">
+        <Search />
+        <input type="search" aria-label={translate("Поиск по хранилищу")} autoFocus
+          value={query} maxLength={200} placeholder={translate("Название, текст или ссылка")}
+          onKeyDown={move} onChange={e => { setQuery(e.target.value); setActive(0); }} />
+      </label>
+      {results.length > 0 ? (
+        <div className="searchResults" ref={hits}>
+          {results.map((result, index) => (
+            <button type="button" key={result.id} className={index === current ? "selected" : ""}
+              onClick={() => onSelect(result)}>
+              <span><strong>{result.title}</strong><small>{result.label}</small></span>
+              <ChevronRight />
+            </button>
+          ))}
+        </div>
+      ) : <p>{translate(terms.length ? "Ничего не найдено" : "Введите запрос для поиска")}</p>}
+      {matching.length > results.length && <small>{translate("Уточните запрос, чтобы увидеть больше результатов")}</small>}
+    </form>
+  );
+}
+
+function externalUrl(text) {
+  let url;
+  try { url = new URL(text); } catch {}
+  if (!url || url.protocol !== "https:" || url.username || url.password)
+    throw Error(translate("Нужна ссылка HTTPS"));
+  return url.href;
+}
+
+function FilesPanel(props) {
+  const [external, setExternal] = state(!!props.selection?.external);
+  const tabs = (
+      <div className="seg fileTabs" role="group" aria-label={translate("Файлы")}>
+        <button className={!external ? "selected" : ""} aria-pressed={!external}
+          disabled={props.busy} onClick={() => setExternal(false)}>
+          <span>{translate("Хранилище")}</span>
+        </button>
+        <button className={external ? "selected" : ""} aria-pressed={external}
+          title={translate("Внешние источники")} aria-label={translate("Внешние источники")}
+          disabled={props.busy} onClick={() => setExternal(true)}>
+          <span className="sourceFull">{translate("Внешние источники")}</span>
+          <span className="sourceShort">{translate("Источники")}</span>
+        </button>
+      </div>
+  );
+  return external ? <ExternalFiles {...props} tabs={tabs} />
+    : <Workspace {...props} tabs={tabs} page="files" selectedId={props.selection?.external ? undefined : props.selection?.id} />;
+}
+
+function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) {
+  const customSources = data.externalSources ?? [];
+  const files = data.externalFiles ?? [];
+  const sources = [...storagePresets, ...customSources];
+  const [sourceId, setSourceId] = state(selection?.sourceId ?? storagePresets[0].id);
+  const [selectedId, setSelectedId] = state(selection?.id ?? null);
+  const [externalQuery, setExternalQuery] = state("");
+  const [editor, setEditor] = state(null);
+  const source = sources.find(entry => entry.id === sourceId) ?? storagePresets[0];
+  const entries = files.filter(entry => entry.sourceId === source.id);
+  const visible = entries.filter(entry => normalized(entry.title).includes(normalized(externalQuery.trim())));
+  const selected = visible.find(entry => entry.id === selectedId) ?? visible[0];
+  const custom = customSources.some(entry => entry.id === source.id);
+  const hide = prefs.stream && (prefs.hideTexts || prefs.hideNames);
+
+  effect(() => {
+    if (hide) {
+      setEditor(null);
+      setExternalQuery("");
+    }
+  }, [hide]);
+
+  function selectSource(id) {
+    setExternalQuery("");
+    setSourceId(id);
+    setSelectedId(null);
+    setEditor(null);
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    const form = Object.fromEntries(new FormData(e.currentTarget));
+    run(async () => {
+      const title = form.title.trim();
+      if (!title) throw Error(translate("Введите название"));
+      const item = { id: editor.entry?.id ?? uuid(), title, url: externalUrl(form.url) };
+      if (editor.type === "source") {
+        await save({ ...data, externalSources: [item, ...customSources.filter(entry => entry.id !== item.id)] });
+        selectSource(item.id);
+      } else {
+        const file = { ...item, sourceId: source.id };
+        await save({ ...data, externalFiles: [file, ...files.filter(entry => entry.id !== item.id)] });
+        setExternalQuery("");
+        setSelectedId(item.id);
+        setEditor(null);
+      }
+    });
+  }
+
+  function remove(kind) {
+    run(async () => {
+      if (kind === "source") {
+        if (entries.length) return;
+        await save({ ...data, externalSources: customSources.filter(entry => entry.id !== source.id) });
+        selectSource(storagePresets[0].id);
+      } else if (selected) {
+        await save({ ...data, externalFiles: files.filter(entry => entry.id !== selected.id) });
+        setSelectedId(null);
+      }
+    });
+  }
+
+  function edit(type, entry) {
+    setEditor({ type, entry });
+  }
+
+  function open(url, label) {
+    return <a className="externalOpen" href={url} target="_blank" rel="noopener noreferrer">
+      <ExternalLink /> {translate(label)}
+    </a>;
+  }
+
+  return (
+    <div className="split externalFiles filesLayout">
+      <aside>
+        {tabs}
+        <button className="primary" disabled={busy || hide || !!editor} onClick={() => edit("source")}>
+          <Plus /> {translate("Свой источник")}
+        </button>
+        <div className="externalPicker">
+          {translate("Источник")}
+          <Choice label={translate("Источник")} value={source.id} disabled={busy || !!editor}
+            onChange={selectSource} options={sources.map(entry => [
+              entry.id, storagePresets.includes(entry) ? entry.title : mask("hideNames", entry.title),
+            ])} />
+        </div>
+        {entries.length > 0 && !hide && <label className="search">
+          <Search size={16} />
+          <input type="search" aria-label={translate("Поиск по источнику")}
+            placeholder={translate("Поиск")} value={externalQuery}
+            onChange={e => setExternalQuery(e.target.value)} />
+        </label>}
+        <div className="entries">
+          {visible.map(entry => (
+            <button key={entry.id} className={selected?.id === entry.id ? "selected" : ""}
+              disabled={busy || !!editor} onClick={() => { setSelectedId(entry.id); }}>
+              <strong>{mask("hideNames", entry.title)}</strong>
+            </button>
+          ))}
+        </div>
+      </aside>
+      <article>
+        {hide ? <p>{translate("Редактор скрыт в режиме стрима.")}</p> : editor ? (
+          <form onSubmit={submit} key={editor.type + (editor.entry?.id ?? "")}>
+            <Field label={translate("Название")} name="title" defaultValue={editor.entry?.title}
+              maxLength={120} required autoFocus />
+            <Field label={translate(editor.type === "source" ? "Адрес источника" : "Ссылка на файл")}
+              type="url" name="url" defaultValue={editor.entry?.url} placeholder="https://" required />
+            <div className="actions">
+              <button className="primary" disabled={busy}>{translate("Сохранить")}</button>
+              <button type="button" disabled={busy} onClick={() => setEditor(null)}>{translate("Отмена")}</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="row">
+              <h3>{source.title}</h3>
+              <span className="spacer" />
+              {custom && <Icon icon={Pencil} title={translate("Изменить источник")}
+                disabled={busy} action={() => edit("source", source)} />}
+              {custom && !entries.length && <DeleteAction compact label="Удалить источник" target={source} title={source.title}
+                hotkey={prefs.deleteKey} disabled={busy} onDelete={() => remove("source")} />}
+            </div>
+            <div className="actions">
+              {open(source.url, "Открыть источник")}
+              <button className="primary" disabled={busy} onClick={() => edit("file")}>
+                <Plus /> {translate("Добавить ссылку")}
+              </button>
+            </div>
+
+            {selected ? <div className="externalEntry">
+              <strong>{selected.title}</strong>
+              <div className="actions">
+                {open(selected.url, "Открыть файл")}
+                <Icon icon={Pencil} title={translate("Изменить ссылку")}
+                  disabled={busy} action={() => edit("file", selected)} />
+                <DeleteAction label="Удалить ссылку" target={selected} title={selected.title}
+                  hotkey={prefs.deleteKey} disabled={busy} onDelete={() => remove("file")}
+                  description="Файл у провайдера останется на месте." />
+              </div>
+            </div> : <p>{translate(entries.length ? "Ничего не найдено" : "Загрузите файл в своём облаке и добавьте ссылку сюда.")}</p>}
+          </>
+        )}
+      </article>
+    </div>
+  );
+}
+
+function Workspace({
+  tabs,
+  page:section,
+  selectedId,
+  data,
+  session,
+  save,
+  run,
+  notify,
+  prefs,
+  mask,
+  remote,
+  busy,
+  config,
+}) {
+  const library=section==='library'
+  const types=entryTypes()
+  const records = library
+    ? types.flatMap(([kind]) => data[kind].map(row => ({ ...row, kind })))
+    : [...(data[section] || [])];
+  const items = records.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated);
+  const [picker,setPicker]=state(false)
+  const [transfer,setTransfer]=state(null)
+  const control=ref(null)
+  effect(()=>()=>control.current?.abort(),[])
+  const [copied,setCopied]=state(false)
+  const [chosen, select] = state(selectedId ?? items[0]?.id),
+    [draft, setDraft] = state(null),
+    [query, setQuery] = state("");
+  const [reveal, setReveal] = state(false),
+    [share, setShare] = state(""),
+    [message, setMessage] = state("");
+  useConceal(reveal, setReveal);
+  const [preview, setPreview] = state(null);
+  const streaming = ref(prefs.stream);
+  streaming.current = prefs.stream;
+  effect(() => { if (prefs.stream) setPreview(null); }, [prefs.stream]);
+  const fileRef = ref(),
+    scroll = ref();
+  const item = items.find((a) => a.id === chosen);
+  const page=library?(draft?.kind||item?.kind):section
+  const secret = page === "secrets",
+    chat = page === "threads",
+    file = page === "files",
+    link = page === "links";
+  const hidden = prefs.stream && prefs.hideTexts;
+  const privateEdit =
+    prefs.stream && (secret || prefs.hideTexts || prefs.hideNames);
+  const labels = {
+    notes: translate("Новая заметка"),
+    threads: translate("Новая переписка"),
+    links: translate("Новая ссылка"),
+    secrets: translate("Новый пароль"),
+    files: translate("Загрузить файл"),
+  };
+  effect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [chosen, item?.messages?.length]);
+  effect(() => {
+    setReveal(false);
+    setShare("");
+    setQuery("");
+  }, [prefs.stream]);
+  function choose(id) { setPicker(false);setCopied(false);setPreview(null);
+    select(id);
+    setDraft(null);
+    setReveal(false);
+    setMessage("");
+    setShare("");
+  }
+  function edit(record,kind=page) {
+    if (prefs.stream&&(kind==='secrets'||prefs.hideTexts||prefs.hideNames))
+      return notify(translate("Отключите маскировку для редактирования"));
+    setPicker(false);setDraft(
+      record || {kind,
+        id: uuid(),
+        title: "",
+        body: "",
+        user: "",
+        url: "",
+        messages: [],
+      },
+    );
+  }
+  function put(record) {
+    const {kind,...entry}=record;
+    return save({
+      ...data,
+      [page]: [
+        { ...entry, updated: Date.now() },
+        ...data[page].filter((a) => a.id !== record.id),
+      ],
+    });
+  }
+  async function copy(value) {
+    try {
+      if(window.KystikAndroid)window.KystikAndroid.copy(value)
+      else try {await navigator.clipboard.writeText(value)} catch(error){
+        const field=document.createElement("textarea")
+        field.value=value
+        field.readOnly=true
+        field.style.cssText="position:fixed;inset:0;opacity:0;pointer-events:none"
+        const prev=document.activeElement
+        document.body.append(field)
+        try{field.select();if(!document.execCommand("copy"))throw error}
+        finally{field.remove();prev?.focus()}
+      }
+      setCopied(true);setTimeout(()=>setCopied(false),1800)
+      notify(translate("Скопировано"));
+    } catch {
+      notify(translate("Буфер обмена недоступен"));
+    }
+  }
+  function submit(e) {
+    e.preventDefault();
+    run(async () => {
+      if (!draft.title.trim()) throw Error(translate("Введите название"));
+      if (
+        draft.updated &&
+        draft.updated !== items.find((a) => a.id === draft.id)?.updated
+      )
+        throw Error(
+          translate(
+            "Запись уже изменена. Скопируйте правки и откройте её заново.",
+          ),
+        );
+      if (link && new URL(draft.url).protocol !== "https:")
+        throw Error(translate("Нужна ссылка HTTPS"));
+      await put({ ...draft, title: draft.title.trim() });
+      choose(draft.id);
+    });
+  }
+  async function moveFile(direction,entry){
+    const sending=direction==='upload'
+    const controller=new AbortController()
+    control.current=controller
+    const signal=controller.signal
+    const id=sending?uuid():entry.id
+    const title=sending?entry.name:entry.title
+    function update(label,percent,canCancel=true){
+      setTransfer({direction,title,label:translate(label),percent,canCancel})
+    }
+    const progress=(done,total)=>update(sending?'Отправка':'Скачивание',Math.min(99,Math.round(100*done/(total||entry.size+28))))
+    let transmitted=false,committing=false
+    try{
+      if(sending){
+        const imageType = await photoType(entry)
+        if(fileRef.current?.accept && !imageType) throw Error(translate("Формат фото не поддерживается"))
+        signal.throwIfAborted()
+        update("Шифрование",0)
+        const {key,blob}=await vault.encodeFile(entry)
+        signal.throwIfAborted()
+        progress(0,blob.size)
+        transmitted=true
+        await session.store.upload(id,blob,signal,progress)
+        signal.throwIfAborted()
+        committing=true
+        update("Сохранение",100,false)
+        await put({id,title,key,size:entry.size,...(imageType ? {imageType} : {})})
+        choose(id)
+        if(imageType && !prefs.stream && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)})
+        notify(translate("Файл загружен"))
+      }else{
+        const handle=direction==="preview" ? null : await chooseSavePath(title)
+        signal.throwIfAborted()
+        progress(0,entry.size+28)
+        const blob=await session.store.download(id,signal,progress)
+        signal.throwIfAborted()
+        update("Расшифровка",100)
+        const plain=await vault.decodeFile(entry,blob)
+        signal.throwIfAborted()
+        if (direction==="preview"){
+          const type=await photoType(plain)
+          if(!type)throw Error(translate("Формат фото не поддерживается"))
+          signal.throwIfAborted()
+          if (!streaming.current) setPreview({id,blob:plain.slice(0,plain.size,type)})
+          return
+        }
+        update("Сохранение",100,false)
+        await vault.saveBlob(plain,title,handle)
+        notify(translate("Файл сохранён"))
+      }
+    }catch(err){
+      if(sentCleanupNeeded()){
+        await session.store.remove(id).catch(()=>notify(translate("Проверьте хранилище после сбоя")))
+      }
+      if(err.name==='AbortError')notify(translate('Передача отменена'))
+      else throw err
+    }finally{
+      control.current=null
+      setTransfer(null)
+    }
+    function sentCleanupNeeded(){return sending&&transmitted&&(!committing||!remote)}
+  }
+  function makeLink() {
+    run(async () => {
+      const signed = await session.store.link(item.id);
+      const payload = vault.base64(
+        new TextEncoder().encode(
+          JSON.stringify({ signed, title: item.title, key: item.key }),
+        ),
+      );
+      const address = config.site + "/#receive=" + payload;
+      setShare(address);
+      await copy(address);
+    });
+  }
+  function remove() {
+    run(async () => {
+      await save({ ...data, [page]: data[page].filter((a) => a.id !== chosen) });
+      choose(items.find((a) => a.id !== chosen)?.id);
+      if (file) await session.store.remove(chosen);
+    });
+  }
+  function send(e) {
+    e.preventDefault();
+    if (!message.trim()) return;
+    run(async () => {
+      await put({
+        ...item,
+        messages: [
+          ...item.messages,
+          { id: uuid(), text: message, time: Date.now() },
+        ],
+      });
+      setMessage("");
+    });
+  }
+  if (page === "tools")return <ScriptList prefs={prefs} mask={mask}/>
+  const input = (key, label, type = "text") => (
+    <Field
+      label={label}
+      type={type}
+      required
+      value={draft[key]}
+      onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+    />
+  );
+  const used=data.files.reduce((sum,file)=>sum+file.size,0)
+  return (
+    <div className={file ? "split filesLayout" : "split"}>
+      <aside>
+        {tabs}
+        {file && <div className="fileAdd">
+          <button type="button" className="primary" aria-label={labels.files} disabled={busy}
+            onClick={()=>{fileRef.current.removeAttribute("accept"); fileRef.current.click()}}>
+            {remote?<CloudUpload/>:<Upload/>}{translate("Файл")}
+          </button>
+          <button type="button" aria-label={translate("Добавить фото")} disabled={busy}
+            onClick={()=>{fileRef.current.accept=photoAccept; fileRef.current.click()}}>
+            <ImagePlus/>{translate("Фото")}
+          </button>
+        </div>}
+        {!file && <button
+          className="primary"
+          disabled={busy || !!draft}
+          onClick={() => setPicker(!picker)}
+        >
+          {picker?<X/>:<Plus/>}
+          {translate("Создать")}
+        </button>}
+        {picker&&<div className="typePicker">{types.map(([kind,name,Symbol])=><button key={kind} onClick={()=>edit(null,kind)}><Symbol/>{labels[kind]}</button>)}</div>}
+        {file&&<div className="usage"><small>{formatSize(used)}{remote?' / 1 GB':''}</small>{remote&&<div className="meter"><i style={{width:Math.min(100,used/1e7)+'%'}}/></div>}</div>}
+        <input
+          type="file"
+          hidden
+          ref={fileRef}
+          onChange={(e) => {
+            const f = e.target.files[0];
+            e.target.value = "";
+            if(f)run(() => moveFile("upload",f));
+          }}
+        />
+        {items.length > 0 && (
+          <div className="search">
+            <Search size={16} />
+            <input
+              aria-label={translate("Поиск")}
+              placeholder={translate("Поиск")}
+              type={prefs.stream ? "password" : "search"}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="entries">
+          {items
+            .filter((a) => a.title.toLowerCase().includes(query.toLowerCase()))
+            .map((a) => (
+              <button
+                key={a.id}
+                disabled={!!draft||busy}
+                className={chosen === a.id ? "selected" : ""}
+                onClick={() => choose(a.id)}
+              >
+                <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
+                <small>{library?types.find(([k])=>k===a.kind)[1]+' · ':''}{stamp(a.updated)}</small>
+              </button>
+            ))}
+        </div>
+      </aside>
+      <article>
+        {transfer?<div className="transfer"><div className="row">{transfer.direction==='upload'?<CloudUpload/>:<FileDown/>}<strong>{transfer.label}</strong><span className="spacer"/>{transfer.percent}%</div>
+         <p>{mask('hideNames',transfer.title)}</p><div className="meter"><i style={{width:transfer.percent+'%'}}/></div>
+         {transfer.canCancel&&<button onClick={()=>control.current.abort()}><X/>{translate("Отмена")}</button>}
+        </div>:draft ? (
+          <form onSubmit={submit}>
+            {privateEdit ? (
+              <p>{translate("Редактор скрыт в режиме стрима.")}</p>
+            ) : (
+              <>
+                {input("title", translate("Название"))}
+                {secret && (
+                  <>
+                    {input("user", translate("Логин"))}
+                    {input("body", translate("Пароль"), "password")}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          body: vault.base64(
+                            crypto.getRandomValues(new Uint8Array(21)),
+                          ),
+                        })
+                      }
+                    >
+                      {translate("Создать случайный пароль")}
+                    </button>
+                  </>
+                )}
+                {link && input("url", translate("Адрес HTTPS"), "url")}
+                {page === "notes" && (
+                  <textarea
+                    placeholder={translate("Текст заметки")}
+                    value={draft.body}
+                    onChange={(e) =>
+                      setDraft({ ...draft, body: e.target.value })
+                    }
+                  />
+                )}
+                <button disabled={busy} className="primary">
+                  {translate("Сохранить")}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => setDraft(null)}>
+              {translate("Отмена")}
+            </button>
+          </form>
+        ) : item ? (
+          <>
+            <div className="row">
+              <h3>{mask("hideNames", item.title)}</h3>
+              <Icon icon={item.pinned ? PinOff : Pin} disabled={busy}
+                title={translate(item.pinned ? "Открепить" : "Закрепить")}
+                action={() => run(() => save({ ...data, [page]: data[page].map(row =>
+                  row.id === item.id ? { ...row, pinned: !row.pinned } : row) }))} />
+              <span className="spacer" />
+              {!file && (
+                <Icon
+                  icon={Pencil}
+                  title={translate("Изменить")}
+                  action={() => edit(item)}
+                />
+              )}
+              <DeleteAction target={data[page].find(row => row.id === chosen)}
+                title={mask("hideNames", item.title)} hotkey={prefs.deleteKey}
+                disabled={busy || picker || !item.title.toLowerCase().includes(query.toLowerCase())}
+                description={file ? "Файл будет удалён из хранилища без возможности отмены." : "Отменить это действие нельзя."}
+                onDelete={remove} />
+            </div>
+            {page === "notes" && (
+              <div className="text">{mask("hideTexts", item.body)}</div>
+            )}
+            {chat && (
+              <>
+                <div className="messages" ref={scroll}>
+                  {item.messages.length === 0 && (
+                    <p>
+                      {translate(
+                        "Личная переписка с собой на ваших устройствах.",
+                      )}
+                    </p>
+                  )}
+                  {item.messages.map((m) => (
+                    <div key={m.id}>
+                      {mask("hideTexts", m.text)}
+                      <small>{stamp(m.time)}</small>
+                    </div>
+                  ))}
+                </div>
+                {!hidden && (
+                  <form className="compose" onSubmit={send}>
+                    <input
+                      aria-label={translate("Сообщение")}
+                      required
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder={translate("Сообщение")}
+                    />
+                    <button
+                      aria-label={translate("Отправить")}
+                      className="primary"
+                      disabled={busy}
+                    >
+                      <Send />
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+            {secret && (
+              <>
+                <small>{translate("Логин")}</small>
+                <div className="row">
+                  <strong>{prefs.stream ? "••••••" : item.user}</strong>
+                  <Icon
+                    icon={Copy}
+                    title={translate("Копировать логин")}
+                    action={() => copy(item.user)}
+                  />
+                </div>
+                <small>{translate("Пароль")}</small>
+                <div className="row">
+                  <code>
+                    {reveal && !prefs.stream ? item.body : "••••••••••"}
+                  </code>
+                  {!prefs.stream && (
+                    <Icon
+                      icon={reveal ? EyeOff : Eye}
+                      title={translate("Показать или скрыть")}
+                      action={() => setReveal(!reveal)}
+                    />
+                  )}
+                  <Icon
+                    icon={Copy}
+                    title={translate("Копировать пароль")}
+                    action={() => copy(item.body)}
+                  />
+                </div>
+              </>
+            )}
+            {file && (
+              <>
+                <p>
+                  {formatSize(item.size)} ·{" "}
+                  {remote ? translate("Облако") : translate("На устройстве")}
+                </p>
+                {!prefs.stream && (item.imageType || /\.(jpe?g|png|gif|webp|avif)$/i.test(item.title)) &&
+                  (preview?.id === item.id
+                  ? <PhotoViewer blob={preview.blob} onHide={()=>setPreview(null)} />
+                  : <button className="viewPhoto" type="button" disabled={busy} onClick={()=>run(()=>moveFile("preview",item))}>
+                    <ImagePlus/>{translate("Посмотреть фото")}
+                  </button>)}
+                <div className="actions"><button className="primary" disabled={busy} onClick={()=>run(()=>moveFile("download",item))}>
+                  <Download />
+                  {translate("Скачать")}
+                </button>
+                {remote&&!prefs.stream&&<button disabled={busy} onClick={makeLink}><Link2/>{translate('Ссылка на час')}</button>}
+                </div>
+                {remote&&!prefs.stream&&share&&<>
+                  <div className="copyBox"><input aria-label={translate("Ссылка на файл")} readOnly value={share} onClick={e=>e.target.select()}/>
+                  <button onClick={()=>copy(share)}>{copied?<ClipboardCheck/>:<Copy/>}{translate(copied?"Скопировано":"Копировать")}</button></div>
+                  <small>{translate("Ссылка содержит ключ файла. Для открытия нужен доступ к закрытому сайту Kystik.")}</small>
+                </>}
+              </>
+            )}
+            {link && (
+              <>
+                <p>{mask("hideTexts", item.url)}</p>
+                <button onClick={() => copy(item.url)}>
+                  <Copy />
+                  {translate("Копировать")}
+                </button>
+                {!hidden && item.url.startsWith("https://") && (
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    <ExternalLink />
+                    {translate("Открыть")}
+                  </a>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <div className="empty">
+            {items.length
+              ? translate("Выберите запись")
+              : translate("Здесь пока пусто")}
+          </div>
+        )}
+      </article>
+    </div>
+  );
+}
+
+async function chooseSavePath(name){
+ if(desktop||window.KystikAndroid||!window.showSaveFilePicker)return null
+ try{return await window.showSaveFilePicker({suggestedName:name})}
+ catch(e){if(e.name==="SecurityError"||e.name==="TypeError")return null;throw e}
+}
+function Receive() {
+  const [info] = state(() => {
+    try {
+      const obj = JSON.parse(
+        new TextDecoder().decode(
+          Uint8Array.from(atob(location.hash.slice(9)), (c) => c.charCodeAt(0)),
+        ),
+      );
+      const url = new URL(obj.signed);
+      if (
+        url.origin === configs.url &&
+        url.pathname.startsWith("/storage/v1/object/sign/noctis-private/")
+      )
+        return obj;
+    } catch {}
+  });
+  const [message, setMessage] = state("");
+  const [active, setActive]=state(null)
+  return (
+    <div className="receive">
+      <section className="dialog">
+        <h2>Kystik</h2>
+        <p>
+          {info
+            ? translate("Зашифрованный файл")
+            : translate("Ссылка недействительна")}
+        </p>
+        {info && (
+          <button
+            className="primary"
+            disabled={!!active}
+            onClick={async () => {
+              const controller=new AbortController()
+              setActive(controller)
+              setMessage(translate("Скачивание"))
+              try {
+                const handle=await chooseSavePath(info.title)
+                const response = await fetch(info.signed, {
+                  signal:controller.signal,
+                  redirect: "error",
+                  referrerPolicy: "no-referrer",
+                });
+                if (!response.ok) throw Error();
+                const blob=await vault.decodeFile(info, await response.blob())
+                controller.signal.throwIfAborted()
+                await vault.saveBlob(blob,info.title,handle)
+                setMessage(translate("Файл расшифрован"));
+              } catch(e) {
+                setMessage(translate(e.name==="AbortError"?"Передача отменена":"Ссылка истекла или файл недоступен"));
+              }finally{setActive(null)}
+            }}
+          >
+            {translate("Скачать файл")}
+          </button>
+        )}
+        {active&&<button onClick={()=>active.abort()}>{translate("Отмена")}</button>}
+        <small>{message}</small>
+        <button
+          onClick={() => {
+            location.replace(location.pathname);
+            location.reload();
+          }}
+        >
+          {translate("Войти в Kystik")}
+        </button>
+      </section>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")).render(
+  location.hash.startsWith("#receive=") ? <Receive /> : <App />,
+);
