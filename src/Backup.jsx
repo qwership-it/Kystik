@@ -130,7 +130,7 @@ function Backups({session,run,busy,notify,save,back}) {
       <FolderClosed/>{file?.name??translate("Выбрать копию для восстановления")}
     </label>
     {file&&<button type="button" disabled={busy} onClick={()=>setFile(null)}>{translate("Отмена")}</button>}
-    <Field type="password" autoComplete="new-password" label={translate("Пароль копии · от 12 символов")}
+    <Field type="password" strength={!file} autoComplete="new-password" label={translate("Пароль копии · от 12 символов")}
       required minLength={12} value={password} onChange={e=>setPassword(e.target.value)}/>
     <button className="primary" disabled={busy}>{progress||translate(file?"Восстановить":"Создать копию")}</button>
   </form>;

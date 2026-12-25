@@ -1,44 +1,3 @@
-function UpdateNotice({prefs,config,notify}) {
-  const [status,setStatus]=state("");
-  const [available,setAvailable]=state(false);
-  const manual=ref(false);
-  effect(()=>{native("accent:"+prefs.accent)},[prefs.accent]);
-  effect(()=>{
-    let active=true;
-    async function check() {
-      if(desktop)native(prefs.autoUpdate ? "update-auto" : "update-check");
-      try {
-        const response=await fetch(config.url+"/rest/v1/rpc/kystik_release",{method:"POST",
-          headers:{apikey:config.anon,"Content-Type":"application/json"},body:"{}"});
-        if(response.ok && active) setAvailable((await response.json())>20100);
-      }catch{}
-    }
-    function receive(event){
-      const result=event.data?.update;
-      if(!result)return;
-      if(result==="installed")notify(translate("Обновление готово. Перезапустите Kystik."));
-      else if(result.startsWith("v"))setAvailable(true);
-      else if(manual.current) notify(translate(result==="current"?"Установлена последняя версия":"Войдите в GitHub CLI для обновления"));
-      setStatus(result);
-      manual.current=false;
-    }
-    function manualCheck() {manual.current=true;check()}
-    desktop?.addEventListener("message",receive);
-    window.addEventListener("kystik-check",manualCheck);
-    check();
-    const timer=setInterval(check,6*3600000);
-    return ()=>{
-      active=false;
-      clearInterval(timer);
-      desktop?.removeEventListener("message",receive);
-      window.removeEventListener("kystik-check",manualCheck);
-    };
-  },[prefs.autoUpdate]);
-  if(status==="installed")return <small>{translate("Перезапустите Kystik")}</small>;
-  if(!available)return null;
-  return <a target="_blank" rel="noreferrer" href="https://github.com/qwership-it/Kystik/releases/latest">{translate("Доступно обновление")}</a>;
-}
-
 function HomeTiles({sections, prefs, go, order, setOrder}) {
   const keys = [...new Set([...order, ...sections.map(([key]) => key)])].filter(key => sections.some(row => row[0] === key));
   const pointer = ref(null);
@@ -166,8 +125,10 @@ function generatePassword(options) {
   return chars.join("");
 }
 
-function Generator({notify}) {
-  const [options,setOptions]=useSetting("passwordOptions",{length:24,lower:true,upper:true,numbers:true,symbols:true,clear:true});
+const generatorDefaults={length:24,lower:true,upper:true,numbers:true,symbols:true,clear:true};
+function Generator({notify,run,save,data,busy,prefs}) {
+  const [options,setOptions]=useSetting("passwordOptions",generatorDefaults);
+  const [saving,setSaving]=state(false);
   const [value,setValue]=state(()=>generatePassword(options));
   function update(key,v) {
     const next={...options,[key]:v};
@@ -177,6 +138,25 @@ function Generator({notify}) {
   }
   return <div className="hubList generator">
     <code>{value}</code>
+    <Strength value={value}/>
+    {saving ? <form onSubmit={event=>{
+      event.preventDefault();
+      const fields=new FormData(event.currentTarget);
+      const title=fields.get("title").trim(),user=fields.get("user").trim();
+      if (!title || !user) return notify(translate("Укажите название и логин"));
+      run(async()=>{
+        await save({...data,secrets:[{id:uuid(),title,user,body:value,updated:Date.now()},...data.secrets]});
+        setSaving(false);
+        notify(translate("Сохранено в паролях"));
+      });
+    }}>
+      <Field name="title" label={translate("Название")} required autoFocus/>
+      <Field name="user" label={translate("Логин")} required/>
+      <div className="actions">
+        <button className="primary" disabled={busy}>{translate("Сохранить")}</button>
+        <button type="button" disabled={busy} onClick={()=>setSaving(false)}>{translate("Отмена")}</button>
+      </div>
+    </form> : <>
     <div className="setting">{translate("Длина")}
       <div className="stepper">
         <button aria-label="−" disabled={options.length<=8} onClick={()=>update("length",options.length-1)}><Minus/></button>
@@ -188,11 +168,10 @@ function Generator({notify}) {
       <Toggle key={key} value={options[key]} change={v=>update(key,v)}>{translate(label)}</Toggle>)}
     <div className="actions">
       <button onClick={()=>setValue(generatePassword(options))}><RefreshCw/>{translate("Создать заново")}</button>
-      <button className="primary" onClick={async()=>{
-        try {await navigator.clipboard.writeText(value);notify(translate("Скопировано"));}
-        catch {notify(translate("Буфер обмена недоступен"));}
-      }}><Copy/>{translate("Копировать")}</button>
+      <button onClick={()=>setSaving(true)}>{translate("Сохранить")}</button>
+      <button className="primary" onClick={()=>copyPassword(value,prefs.clipboardSeconds,notify)}><Copy/>{translate("Копировать")}</button>
     </div>
+    </>}
   </div>;
 }
 

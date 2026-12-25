@@ -5,7 +5,7 @@ const root = __dirname;
 process.chdir(root);
 const result = esbuild.buildSync({
   stdin: {
-    contents: ["src/main.jsx", "src/Panels.jsx", "src/Hub.jsx", "src/Launch.jsx", "src/Backup.jsx"]
+    contents: ["src/main.jsx", "src/Panels.jsx", "src/Hub.jsx", "src/Launch.jsx", "src/Backup.jsx", "src/Personal.jsx", "src/Release.jsx"]
       .map((f) => fs.readFileSync(f, "utf8"))
       .join("\n"),
     resolveDir: path.join(root, "src"),

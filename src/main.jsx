@@ -56,7 +56,10 @@ import "@fontsource/oswald/latin-700.css";
 import "./style.css";
 import "./motion.css";
 import "./skins.css";
-import { AvatarEditor, PhotoGallery, PhotoViewer, photoType, photoAccept } from "./Photos";
+import { AvatarEditor, PhotoGallery, thumbnail, photoType, photoAccept } from "./Photos";
+import { zxcvbn, zxcvbnOptions } from "@zxcvbn-ts/core";
+import { adjacencyGraphs, dictionary } from "@zxcvbn-ts/language-common";
+import "./personal.css";
 import "./files.css";
 import "./hub.css";
 import "./launch.css";
@@ -75,11 +78,17 @@ const load = (key, fallback) =>
   JSON.parse(localStorage.getItem("n-" + key) || "null") ?? fallback;
 function useSetting(key, initial) {
   const [value, set] = state(() => load(key, initial));
+  effect(() => {
+    function receive(event) { if (event.detail.key === key) set(event.detail.value); }
+    window.addEventListener("kystik-preference", receive);
+    return () => window.removeEventListener("kystik-preference", receive);
+  }, [key]);
   return [
     value,
     (next) => {
       localStorage.setItem("n-" + key, JSON.stringify(next));
       set(next);
+      window.dispatchEvent(new CustomEvent("kystik-change", {detail:key}));
     },
   ];
 }
@@ -100,6 +109,7 @@ const defaults = {
   scene: "orbit",
   design: "glass",
   autoUpdate: true,
+  clipboardSeconds: 30,
   speed: 1,
   brightness: 85,
   glass: 75,
@@ -164,14 +174,16 @@ function Toggle({ value, change, children }) {
     </button>
   );
 }
-function Field({ label, icon: Symbol, type = "text", ...props }) {
+function Field({ label, icon: Symbol, type = "text", strength = false, ...props }) {
+  const [typed, setTyped] = state("");
   return (
     <label className="field">
       {label}
       <span>
         {Symbol && <Symbol size={17} />}
-        <input type={type} {...props} />
+        <input type={type} {...props} onInput={strength ? e => setTyped(e.target.value) : undefined}/>
       </span>
+      {strength && <Strength value={props.value ?? typed}/>}
     </label>
   );
 }
@@ -189,7 +201,8 @@ function useConceal(visible, setVisible) {
     };
   },[visible, setVisible]);
 }
-function PasswordField({ label, allowReveal, ...props }) {
+function PasswordField({ label, allowReveal, strength, ...props }) {
+  const [typed, setTyped] = state("");
   const [visible, setVisible] = state(false);
   const input = ref(null);
   const id = React.useId();
@@ -213,7 +226,7 @@ function PasswordField({ label, allowReveal, ...props }) {
       <label htmlFor={id}>{label}</label>
       <span>
         <LockKeyhole size={17} />
-        <input {...props} id={id} ref={input} type={shown ? "text" : "password"}
+        <input {...props} id={id} ref={input} type={shown ? "text" : "password"} onInput={strength ? e=>setTyped(e.target.value) : undefined}
           spellCheck={false} autoCapitalize="none" autoCorrect="off" />
         {allowReveal && (
           <button type="button" className="revealPassword"
@@ -228,6 +241,7 @@ function PasswordField({ label, allowReveal, ...props }) {
           </button>
         )}
       </span>
+      {strength && allowReveal && <Strength value={typed}/>}
     </div>
   );
 }
@@ -329,7 +343,7 @@ function App() {
     setModal("");
   }
   function openSearchResult(result) {
-    if (result.page === "library" || result.page === "photos") setCollectionTab(result.page);
+    if (result.page === "library" || result.page === "photos") setCollectionTab(result.kind === "secrets" ? "secrets" : result.page);
     go(result.page === "photos" ? "library" : result.page);
     setSelection({ ...result, navigationId: uuid() });
   }
@@ -615,6 +629,7 @@ function App() {
     return () => desktop.removeEventListener("message", receive);
   }, [data, remote]);
   useTrashCleanup({session,current,save,run,clock,busy});
+  usePreferenceSync({session,current,save,run,remote,busy,refresh});
   const title = sections.find((s) => s[0] === page)?.[1];
   const context = {
     openSearchResult,
@@ -894,6 +909,7 @@ function App() {
                     allowReveal={!hide}
                     label={translate("Пароль аккаунта")}
                     name="account"
+                    strength={create}
 
                     minLength={create ? 12 : 1}
                     required
@@ -908,6 +924,7 @@ function App() {
                     allowReveal={!hide}
                     label={translate("Мастер-пароль")}
                     name="master"
+                    strength={create}
                     required
 
                     minLength={create ? 12 : 1}
@@ -1000,7 +1017,7 @@ function App() {
             </div>
             {page === "library" ? <>
               <nav className="subNav" aria-label={title}>
-                {[["library","Записи",Library],["photos","Фото",Images],["trash","Корзина",Trash2]].map(([key,label,Symbol]) =>
+                {[["library","Записи",Library],["photos","Фото",Images],["secrets","Пароли",KeyRound],["trash","Корзина",Trash2]].map(([key,label,Symbol]) =>
                   <button key={key} disabled={busy} aria-pressed={collectionTab===key} onClick={() => {setSelection(null);setCollectionTab(key)}}><Symbol/>{translate(label)}</button>)}
               </nav>
               {collectionTab === "trash" ? <SavedItems {...context}/> :

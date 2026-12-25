@@ -14,20 +14,20 @@ export async function photoType(blob) {
   return "";
 }
 
-async function makeAvatar(file) {
+export async function thumbnail(file, size=144) {
   if(file.size > 49*1024*1024)throw Error(t("Размер файла превышает 49 МиБ"));
   if(!await photoType(file))throw Error(t("Формат фото не поддерживается"));
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);
     const c=document.createElement("canvas");
-    c.width=c.height=224;
+    c.width=c.height=size;
     const ctx=c.getContext("2d");
     ctx.fillStyle="#101725";
-    ctx.fillRect(0,0,224,224);
+    ctx.fillRect(0,0,size,size);
     const side=Math.min(bitmap.width,bitmap.height);
-    ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,224,224);
-    return c.toDataURL("image/jpeg",.88);
+    ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,size,size);
+    return c.toDataURL("image/jpeg",size === 224 ? 0.88 : 0.67);
   } catch { throw Error(t("Не удалось открыть фото")); }
   finally { bitmap?.close(); }
 }
@@ -39,7 +39,7 @@ export function AvatarEditor({value,update,busy,run}) {
     {show ? <img alt={t("Фото профиля")} src={value}/> : <UserRound size={28}/>}
     <input hidden ref={input} type="file" accept={photoAccept} onChange={e=>{
       const file=e.target.files[0];e.target.value="";
-      if(file)run(async()=>update(await makeAvatar(file)));
+      if(file)run(async()=>update(await thumbnail(file,224)));
     }}/>
     <button type="button" disabled={busy} onClick={()=>input.current.click()}>
       <ImagePlus/>{t(show?"Изменить фото":"Добавить фото")}

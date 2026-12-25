@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Reflection;
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 
 sealed class TrayRenderer : ToolStripProfessionalRenderer {
     public Color Accent = Color.FromArgb(152,200,255);
@@ -42,7 +42,7 @@ static class Updates {
     static string GitHub(string command,string folder) {
         var info=new ProcessStartInfo(FindClient(),command){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder,
-            RedirectStandardOutput=true,RedirectStandardError=true
+            RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8
         };
         info.EnvironmentVariables["GH_PROMPT_DISABLED"]="1";
         info.EnvironmentVariables["GH_HOST"]="github.com";
@@ -67,7 +67,8 @@ static class Updates {
         return actual.Major==expected.Major && actual.Minor==expected.Minor &&
             actual.Build==expected.Build && actual.Revision==0;
     }
-    public static string Check(bool install){
+    public static string Check(string approvedTag, out string notes){
+        notes="";
         var folder=Path.Combine(Path.GetTempPath(),"Kystik-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try {
@@ -77,20 +78,23 @@ static class Updates {
                 || latest.Build<0 || latest.Revision>=0 || tag!="v"+latest)throw new InvalidDataException();
             var current=typeof(Updates).Assembly.GetName().Version;
             if(latest<=current)return "current";
-            if(!install)return tag;
-            GitHub("release download "+tag+" --repo "+Repo+" -p Kystik.exe -p Kystik.exe.sig",folder);
+            if(approvedTag!=tag){
+                notes=GitHub("release view "+tag+" --repo "+Repo+" --json body --jq .body",folder);
+                return tag;
+            }
+            GitHub("release download "+tag+" --repo "+Repo+" -p Kystik-update.exe -p Kystik-update.exe.sig",folder);
             var app=Application.ExecutablePath;
             string staged=app+".new-"+Guid.NewGuid().ToString("N");
             try {
-                File.Copy(Path.Combine(folder,"Kystik.exe"),staged);
-                if(!Verify(staged,Path.Combine(folder,"Kystik.exe.sig"),latest))throw new InvalidDataException();
+                File.Copy(Path.Combine(folder,"Kystik-update.exe"),staged);
+                if(!Verify(staged,Path.Combine(folder,"Kystik-update.exe.sig"),latest))throw new InvalidDataException();
                 string previous=app+".previous";
                 if(File.Exists(previous))File.Delete(previous);
                 File.Replace(staged,app,previous);
             } finally { if(File.Exists(staged))File.Delete(staged); }
             return "installed";
         } finally {
-            foreach(var name in new[]{"Kystik.exe","Kystik.exe.sig"})File.Delete(Path.Combine(folder,name));
+            foreach(var name in new[]{"Kystik-update.exe","Kystik-update.exe.sig"})File.Delete(Path.Combine(folder,name));
             Directory.Delete(folder);
         }
     }
@@ -100,13 +104,17 @@ partial class Kystik {
     readonly TrayRenderer trayStyle=new TrayRenderer();
     bool checking;
     bool installed;
-    async void CheckUpdates(bool install){
+    string offeredTag;
+    async void CheckUpdates(string approvedTag){
+        if(approvedTag!=null && approvedTag!=offeredTag)return;
         if(checking || installed)return;
         checking=true;
         try {
-            string result=await Task.Run(()=>Updates.Check(install));
+            string notes="";
+            string result=await Task.Run(()=>Updates.Check(approvedTag,out notes));
             installed=result=="installed";
-            if(!IsDisposed)Reply(new {update=result});
+            offeredTag=result.StartsWith("v")?result:null;
+            if(!IsDisposed)Reply(new {update=result,notes=notes});
         } catch(Exception){
             if(!IsDisposed)Reply(new {update="unavailable"});
         } finally {checking=false;}

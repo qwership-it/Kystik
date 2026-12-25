@@ -78,13 +78,35 @@ public final class MainActivity extends Activity {
         private byte[] content;
         private int offset;
         private String fileName;
-        @JavascriptInterface public void copy(String value) {
+        private String marker;
+        private long deadline;
+        private void expire(){
+            if(marker==null || android.os.SystemClock.elapsedRealtime()<deadline || !hasWindowFocus())return;
+            ClipboardManager manager=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            android.content.ClipDescription current=manager.getPrimaryClipDescription();
+            if(current!=null && marker.equals(current.getLabel())){
+                if(android.os.Build.VERSION.SDK_INT>=28)manager.clearPrimaryClip();
+                else manager.setPrimaryClip(ClipData.newPlainText("",""));
+            }
+            marker=null;
+        }
+        @JavascriptInterface public void copySecret(String value,int seconds){
+            if(seconds<10 || seconds>120)return;
+            writeClipboard(value,seconds);
+        }
+        @JavascriptInterface public void copy(String value) {writeClipboard(value,0);}
+        private void writeClipboard(String value,int seconds) {
             runOnUiThread(()->{
-                ClipData clip=ClipData.newPlainText("Kystik",value);
+                marker=seconds>0?"Kystik "+java.util.UUID.randomUUID().toString():null;
+                ClipData clip=ClipData.newPlainText(marker==null?"Kystik":marker,value);
                 android.os.PersistableBundle extras=new android.os.PersistableBundle();
                 extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
                 clip.getDescription().setExtras(extras);
                 ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+                if(seconds>0){
+                    deadline=android.os.SystemClock.elapsedRealtime()+seconds*1000L;
+                    browser.postDelayed(this::expire,seconds*1000L);
+                }
             });
         }
         @JavascriptInterface public void protect(boolean enabled) {
@@ -147,6 +169,10 @@ public final class MainActivity extends Activity {
             picker=null;
         }
         if(request==SAVE)bridge.save(uri);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused && bridge!=null)bridge.expire();
     }
     @Override public void onBackPressed(){
         browser.evaluateJavascript("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))",null);

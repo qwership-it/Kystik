@@ -42,6 +42,30 @@ static class Startup {
 }
 
 partial class Kystik : Form {
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    readonly Timer clearSecretTimer = new Timer();
+    uint secretSequence;
+    void ClearSecretClipboard(){
+        clearSecretTimer.Stop();
+        if(secretSequence!=0 && GetClipboardSequenceNumber()==secretSequence){
+            try { Clipboard.Clear(); } catch(ExternalException) { }
+        }
+        secretSequence=0;
+    }
+    void CopySecret(string command){
+        int separator=command.IndexOf(':',12);
+        int seconds;
+        if(separator<0 || !int.TryParse(command.Substring(12,separator-12),out seconds) ||
+           seconds<10 || seconds>120 || separator+1>=command.Length)return;
+        try {
+            Clipboard.SetText(command.Substring(separator+1));
+            secretSequence=GetClipboardSequenceNumber();
+            clearSecretTimer.Stop();
+            clearSecretTimer.Interval=seconds*1000;
+            clearSecretTimer.Start();
+            web.CoreWebView2.PostWebMessageAsString("Скопировано");
+        } catch(ExternalException) { web.CoreWebView2.PostWebMessageAsString("Буфер обмена недоступен"); }
+    }
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ToolStripMenuItem capacity = new ToolStripMenuItem("Kystik");
     void RestoreWindow(){
@@ -102,6 +126,8 @@ partial class Kystik : Form {
         MaximizedBounds=screen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         SetupTray();
+        clearSecretTimer.Tick+=(s,e)=>ClearSecretClipboard();
+        FormClosed+=(s,e)=>{ClearSecretClipboard();clearSecretTimer.Dispose();};
         web.Dock=DockStyle.Fill;
         web.DefaultBackgroundColor=BackColor;
         Controls.Add(web);
@@ -161,15 +187,16 @@ partial class Kystik : Form {
         var core=web.CoreWebView2;
         string command;
         try{command=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+        if(command!=null && command.StartsWith("secret-copy:")){CopySecret(command);return;}
         if(command!=null && command.StartsWith("capacity:")){UpdateCapacity(command);return;}
         if(command!=null && System.Text.RegularExpressions.Regex.IsMatch(command,@"^accent:#[a-fA-F0-9]{6}$")){
             trayStyle.Accent=ColorTranslator.FromHtml(command.Substring(7));
             return;
         }
         if(String.IsNullOrEmpty(command)||command.Length>64)return;
+        if(command.StartsWith("update-install:")){CheckUpdates(command.Substring(15));return;}
         switch(command){
-            case "update-check": CheckUpdates(false);break;
-            case "update-auto": CheckUpdates(true);break;
+            case "update-check": CheckUpdates(null);break;
             case "min": WindowState=FormWindowState.Minimized;break;
             case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
             case "close": Close();break;

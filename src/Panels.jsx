@@ -412,8 +412,8 @@ function Settings({
             {toggle("showDate", translate("Дата над приветствием"))}
             {toggle("showStatus", translate("Статус подключения"))}
             {toggle("showClock", translate("Часы"))}
-            {desktop && toggle("autoUpdate", translate("Автообновление из GitHub"))}
-            {desktop && <button onClick={()=>window.dispatchEvent(new Event("kystik-check"))}><RefreshCw/>{translate("Проверить обновления")}</button>}
+            {toggle("autoUpdate", translate("Уведомления об обновлениях"))}
+            <button onClick={()=>window.dispatchEvent(new Event("kystik-check"))}><RefreshCw/>{translate("Проверить обновления")}</button>
             {prefs.showClock && toggle("seconds", translate("Секунды"))}
           </>
         )}
@@ -427,6 +427,12 @@ function Settings({
                   [n, n ? n + " " + translate("мин") : translate("Вручную")])} />
             </div>
             {toggle("away", translate("Блокировать при сворачивании"))}
+            <div className="setting">
+              {translate("Очистка пароля из буфера")}
+              <Choice label={translate("Очистка пароля из буфера")} value={prefs.clipboardSeconds}
+                onChange={value => change("clipboardSeconds",value)}
+                options={[10,15,30,60,120].map(n=>[n,n+" "+translate("с")])}/>
+            </div>
             <p>
               {translate(
                 "После простоя хранилище просит мастер-пароль или PIN. После пяти неверных PIN потребуется мастер-пароль.",
@@ -498,6 +504,7 @@ function Settings({
         {view === "sync" && (
           <>
             <strong>Supabase · Free</strong>
+            <small>{translate("Тема, язык, меню и параметры генератора синхронизируются в облачном профиле. Защита и личный фон настраиваются на устройстве.")}</small>
             {step(
               "interval",
               translate("Интервал обновления"),
@@ -640,6 +647,7 @@ function Profile({
               )}
               <Field
                 name="pass"
+                strength
                 label={
                   edit === "master"
                     ? translate("Новый мастер-пароль")
@@ -1040,8 +1048,9 @@ function Workspace({
   config,
 }) {
   const photoSection = section === "photos";
-  const library=section==='library'
-  const types=entryTypes()
+  const passwords=section==="secrets";
+  const library=section==="library" || passwords;
+  const types=entryTypes().filter(([key])=>(key==="secrets")===passwords);
   const records = library
     ? types.flatMap(([kind]) => data[kind].map(row => ({ ...row, kind })))
     : data.files.filter(entry => (fileKind(entry) === "photos") === photoSection);
@@ -1214,7 +1223,9 @@ function Workspace({
           update("Сохранение",100,false);
           if (current.current !== latest) throw Error(translate("Сеанс заблокирован"));
           const album = entry.webkitRelativePath?.split("/").slice(0,-1).join("/");
-          const record = {id,title,key,size:entry.size,updated:Date.now(),imageType,
+          const thumb=imageType ? await thumbnail(entry).catch(() => undefined) : undefined;
+          signal.throwIfAborted();
+          const record = {id,title,key,size:entry.size,updated:Date.now(),imageType,thumb,
             album:album || (photoSection && filter.startsWith("album:") ? filter.slice(6) : "")};
           committing = true;
           latest = await save({...latest.data,files:[record,...latest.data.files]},undefined,latest);
@@ -1279,6 +1290,7 @@ function Workspace({
     <Field
       label={label}
       type={type}
+      strength={type==="password"}
       required
       value={draft[key]}
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
@@ -1362,10 +1374,10 @@ function Workspace({
         {!file && <button
           className="primary"
           disabled={busy || !!draft}
-          onClick={() => setPicker(!picker)}
+          onClick={() => passwords ? edit(null,"secrets") : setPicker(!picker)}
         >
           {picker?<X/>:<Plus/>}
-          {translate("Создать")}
+          {translate(passwords ? "Новый пароль" : "Создать")}
         </button>}
         {picker&&<div className="typePicker">{types.map(([kind,name,Symbol])=><button key={kind} onClick={()=>edit(null,kind)}><Symbol/>{labels[kind]}</button>)}</div>}
         {file&&<div className="usage"><small>{formatSize(used)}{remote?' / 1 GB':''}</small>{remote&&<div className="meter"><i style={{width:Math.min(100,used/1e7)+'%'}}/></div>}</div>}
@@ -1383,7 +1395,7 @@ function Workspace({
             />
           </div>
         )}
-        {items.length > 0 && <div className="typeFilters">
+        {items.length > 0 && !passwords && <div className="typeFilters">
           <Choice label={translate("Тип")} value={filter} disabled={!!draft || busy}
             options={photoSection ? [["all",translate("Все фото")],["unsorted",translate("Без альбома")],...albums.map(album => ["album:"+album,mask("hideNames",album)])] : [["all", translate("Все типы")], ...groups]}
             onChange={value => {
@@ -1397,7 +1409,7 @@ function Workspace({
               <ImagePlus />{translate("Галерея")} <small>{photos.length}</small>
             </button>}
         </div>}
-        <div className="entries" ref={entryList}>
+        <div className={photoSection ? "entries photoGrid" : "entries"} ref={entryList}>
           {visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
             .map((a) => (
               <button
@@ -1406,8 +1418,11 @@ function Workspace({
                 className={chosen === a.id ? "selected" : ""}
                 onClick={() => choose(a.id)}
               >
-                <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
-                <small>{photoSection ? mask("hideNames",a.album || translate("Фото")) : groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
+                {photoSection ? <PhotoTile entry={a} store={session.store} hidden={prefs.stream}
+                  preview={preview?.id===a.id ? preview.blob : null} title={mask("hideNames",a.title)}/> : <>
+                  <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
+                  <small>{passwords ? (prefs.stream ? "••••••" : a.user) : groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
+                </>}
               </button>
             ))}
           {items.length > 0 && visible.length === 0 && <small>{translate("Ничего не найдено")}</small>}
@@ -1438,9 +1453,7 @@ function Workspace({
                       onClick={() =>
                         setDraft({
                           ...draft,
-                          body: vault.base64(
-                            crypto.getRandomValues(new Uint8Array(21)),
-                          ),
+                          body: generatePassword(load("passwordOptions",generatorDefaults)),
                         })
                       }
                     >
@@ -1555,7 +1568,7 @@ function Workspace({
                   <Icon
                     icon={Copy}
                     title={translate("Копировать пароль")}
-                    action={() => copy(item.body)}
+                    action={() => copyPassword(item.body,prefs.clipboardSeconds,notify)}
                   />
                 </div>
               </>

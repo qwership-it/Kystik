@@ -3,6 +3,8 @@
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/oswald": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@zxcvbn-ts/core": "^3.0.4",
+    "@zxcvbn-ts/language-common": "^3.0.4",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.96.0",
     "playwright-core": "^1.66.1",
