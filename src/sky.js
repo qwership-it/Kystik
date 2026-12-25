@@ -1,6 +1,6 @@
 import { drawScene } from "./scenes";
 
-export function sky(canvas, scene, resolution = 1) {
+export function sky(canvas, scene, resolution = 1, live = false) {
   let seed = 547;
   function rand() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -17,9 +17,15 @@ export function sky(canvas, scene, resolution = 1) {
     const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
     colors.forEach(([stop, color]) => glow.addColorStop(stop, color));
     ctx.fillStyle = glow;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    if(colors.at(-1)[1].length===7)ctx.fillRect(0,0,width,height);
+    else ctx.fillRect(x-r,y-r,2*r,2*r);
   }
   if (scene === "photo" || scene === "black") return;
+  if(live&&scene==="rain"){
+    const night=ctx.createLinearGradient(0,0,0,height);
+    night.addColorStop(0,"#020906");night.addColorStop(.65,"#071d17");night.addColorStop(1,"#010909");
+    ctx.fillStyle=night;ctx.fillRect(0,0,width,height);return;
+  }
   if (drawScene(scene, ctx, width, height, rand, halo)) return;
   if (scene === "sunset") {
     const dusk = ctx.createLinearGradient(0, 0, 0, height);
@@ -71,6 +77,8 @@ export function sky(canvas, scene, resolution = 1) {
       [0, "#3e2464"],
       [1, "#090815"],
     ]);
+    halo(180,420,940,[[0,"#4c357963"],[1,"#37165e00"]]);
+    if(live)return;
     for (let i = 0; i < 610; i += resolution < .5 ? 4 : 1) {
       ctx.beginPath();
       for (let x = 0; x < width + 8; x += resolution < .5 ? 22 : 7) {

@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
                     try {return new WebResourceResponse("text/html","UTF-8",getAssets().open("index.html"));}
                     catch(IOException ignored){}
                 }
-                if (!request.isForMainFrame() && "https".equals(uri.getScheme()) && API.equals(uri.getHost())) return null;
+                if (!request.isForMainFrame() && "https".equals(uri.getScheme()) && (API.equals(uri.getHost()) || "padfgotuyaxsdlkpjqyy.storage.supabase.co".equals(uri.getHost()))) return null;
                 return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {

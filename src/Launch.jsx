@@ -160,7 +160,7 @@ function Generator({notify,run,save,data,busy,prefs}) {
     <div className="setting">{translate("Длина")}
       <div className="stepper">
         <button aria-label="−" disabled={options.length<=8} onClick={()=>update("length",options.length-1)}><Minus/></button>
-        <output>{options.length}</output>
+        <NumberBox value={options.length} min={8} max={128} label={translate("Длина")} commit={n=>update("length",n)}/>
         <button aria-label="+" disabled={options.length>=128} onClick={()=>update("length",options.length+1)}><Plus/></button>
       </div>
     </div>
@@ -187,9 +187,9 @@ function QrMaker({run,busy}) {
       .then(()=>{if(active)setReady(true)}).catch(()=>setReady(false));
     return ()=>{active=false;};
   },[value]);
-  return <div className="hubList generator">
+  return <div className="hubList generator qrMaker">
     <textarea placeholder={translate("Текст или ссылка")} maxLength={500} value={value}
-      onChange={event=>{setReady(false);edit(event.target.value)}}/>
+      onChange={event=>{if(!event.target.value)setReady(false);edit(event.target.value)}}/>
     <canvas className="transferCode" ref={canvas} hidden={!ready} aria-label="QR"/>
     <button className="primary" disabled={!ready || busy} onClick={()=>run(async()=>{
       const handle=await chooseSavePath("Kystik-QR.png");
@@ -201,13 +201,17 @@ function QrMaker({run,busy}) {
 
 function Devices({session,run,busy,notify,back}) {
   const [devices,setDevices]=state([]);
+  const [loading,setLoading]=state(false);
   const [error,setError]=state(false);
   const [selected,select]=state(null);
   const client=session.store.client;
   async function reload() {
-    const response=await client.rpc("kystik_session_list");
-    setDevices(response.data??[]);
-    setError(!!response.error);
+    setLoading(true);
+    try{
+     const [response,bindings]=await Promise.all([client.rpc("kystik_session_list"),client.from("kystik_bindings").select("session_key,device_key")]);
+     setDevices((response.data??[]).map(row=>({...row,code:bindings.data?.find(b=>b.session_key===row.session_key)?.device_key||row.session_key})));
+     setError(!!response.error);
+    }finally{setLoading(false)}
   }
   effect(()=>{reload()},[client]);
   async function disconnect() {
@@ -217,17 +221,17 @@ function Devices({session,run,busy,notify,back}) {
     select(null);
     await reload();
   }
-  const label=row=>row.device+" · "+row.browser_name+" · "+row.session_key.slice(0,6);
+  const label=row=>row.device+" · "+row.browser_name+" · "+row.code.slice(0,6);
   return <div className="hubList deviceList">
     <div className="row"><button onClick={back}><ArrowLeft/>{translate("Назад")}</button>
-      <span className="spacer"/><button disabled={busy} onClick={()=>run(reload)}><RefreshCw/>{translate("Обновить")}</button></div>
+      <span className="spacer"/><button disabled={busy||loading} onClick={()=>run(reload)}><RefreshCw/>{translate("Обновить")}</button></div>
     {error && <p>{translate("Не удалось получить список устройств")}</p>}
-    {devices.map(row=><div key={row.session_key} className="hubRow">
+    <div className="deviceScroll">{devices.map(row=><div key={row.session_key} className="hubRow">
       <Laptop/><div><strong>{label(row)}</strong><small>{stamp(row.last_seen)}</small></div>
       {row.is_current ? <small>{translate("Это устройство")}</small>
         : <button disabled={busy} onClick={()=>select(row)}>{translate("Завершить")}</button>}
-    </div>)}
-    {selected && <div className="hubRow" role="alert">
+    </div>)}</div>
+    {selected && <div className="confirmRow" role="alert">
       <div><strong>{translate("Завершить сеанс?")}</strong><small>{label(selected)}</small></div>
       <button disabled={busy} onClick={()=>select(null)}>{translate("Отмена")}</button>
       <button className="danger" disabled={busy} onClick={()=>run(disconnect)}>{translate("Подтвердить выход")}</button>

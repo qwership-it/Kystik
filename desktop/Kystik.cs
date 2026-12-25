@@ -151,11 +151,44 @@ partial class Kystik : Form {
                 src.CopyTo(buffer);
                 page=buffer.ToArray();
             }
+            string device=null,backup=null;
+            try{
+                if(!portable){
+                    using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Kystik")){
+                        Guid id;
+                        if(!Guid.TryParse(key.GetValue("DeviceId") as string,out id)){
+                            id=Guid.NewGuid();
+                            key.SetValue("DeviceId",id.ToString("D"));
+                        }
+                        device=id.ToString("D");
+                    }
+                    if(string.Equals(Application.StartupPath,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Kystik"),StringComparison.OrdinalIgnoreCase)){
+                        using(var classes=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes")){
+                            using(var ext=classes.CreateSubKey(".kystik"))
+                                if(String.IsNullOrEmpty(ext.GetValue("") as string))ext.SetValue("","Kystik.Backup");
+                            using(var prog=classes.CreateSubKey(@"Kystik.Backup\shell\open\command"))
+                                prog.SetValue("","\""+Application.ExecutablePath+"\" \"%1\"");
+                        }
+                    }
+                }
+            }catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+            var launchArgs=Environment.GetCommandLineArgs();
+            if(launchArgs.Length==2&&launchArgs[1].EndsWith(".kystik",StringComparison.OrdinalIgnoreCase)
+                &&System.Text.RegularExpressions.Regex.IsMatch(launchArgs[1],@"^[A-Za-z]:\\[^:]+$")
+                && File.Exists(launchArgs[1])&&new DriveInfo(Path.GetPathRoot(launchArgs[1])).DriveType!=DriveType.Network)
+                backup=launchArgs[1];
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.href==="+json.Serialize(Home)+"){window.kystikDevice="+json.Serialize(device)+";window.kystikBackup="+json.Serialize(backup==null?null:Path.GetFileName(backup))+";}");
             core.AddWebResourceRequestedFilter(Origin+"*",CoreWebView2WebResourceContext.All);
             core.WebResourceRequested+=(s,e)=>{
                 if(e.Request.Uri==Home && e.Request.Method=="GET" && e.ResourceContext==CoreWebView2WebResourceContext.Document){
                     e.Response=env.CreateWebResourceResponse(new MemoryStream(page,false),200,"OK",
                         "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: frame-ancestors 'none'");
+                }else if(backup!=null&&e.Request.Uri=="https://kystik.local/restore"&&e.Request.Method=="GET"&&core.Source==Home&&e.ResourceContext!=CoreWebView2WebResourceContext.Document){
+                    try{
+                        var src=new FileStream(backup,FileMode.Open,FileAccess.Read,FileShare.Read);
+                        e.Response=env.CreateWebResourceResponse(src,200,"OK","Content-Type: application/octet-stream\r\nCache-Control: no-store");
+                    }catch(IOException){e.Response=env.CreateWebResourceResponse(null,404,"Missing","");}
+                    catch(UnauthorizedAccessException){e.Response=env.CreateWebResourceResponse(null,403,"Denied","");}
                 }else{
                     e.Response=env.CreateWebResourceResponse(null,404,"Not Found","Cache-Control: no-store");
                 }
@@ -176,11 +209,14 @@ partial class Kystik : Form {
             core.Navigate(Home);
         } catch(Exception ex){MessageBox.Show(ex.Message,"Kystik");Close();}
     }
+    string pendingAddress, pendingToken;
     void OpenLink(string address){
         Uri url;
         if(!Uri.TryCreate(address,UriKind.Absolute,out url)||url.Scheme!="https")return;
-        if(MessageBox.Show(this,url.AbsoluteUri,"Открыть в браузере?",MessageBoxButtons.YesNo)==DialogResult.Yes)
-            Process.Start(new ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});
+        if(address.Length>8192||url.UserInfo.Length!=0)return;
+        pendingAddress=url.AbsoluteUri;
+        pendingToken=Guid.NewGuid().ToString("N");
+        Reply(new {external=pendingAddress,token=pendingToken});
     }
     void Message(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(e.Source!=Home || web.CoreWebView2.Source!=Home)return;
@@ -195,7 +231,17 @@ partial class Kystik : Form {
         }
         if(String.IsNullOrEmpty(command)||command.Length>64)return;
         if(command.StartsWith("update-install:")){CheckUpdates(command.Substring(15));return;}
+        if(pendingAddress!=null&&command=="external:"+pendingToken){
+            string address=pendingAddress;
+            pendingAddress=pendingToken=null;
+            try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}
+            catch{core.PostWebMessageAsString("Не удалось открыть ссылку");}
+            return;
+        }
         switch(command){
+            case "device-alert":
+                if(tray!=null && tray.Visible)tray.ShowBalloonTip(9000,"Kystik","Вход с нового устройства. Проверьте сеансы в профиле.",ToolTipIcon.Info);
+                break;
             case "update-check": CheckUpdates(null);break;
             case "min": WindowState=FormWindowState.Minimized;break;
             case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;

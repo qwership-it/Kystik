@@ -68,8 +68,78 @@ function Particles({ kind, lightweight }) {
   </div>;
 }
 
+function LiveBackdrop({scene,speed,paused,lightweight}){
+ const ref=useRef();
+ const phase=useRef(0);
+ useEffect(()=>{
+  const canvas=ref.current, rain=scene==="rain";
+  const w=canvas.width=lightweight?864:1536, h=canvas.height=w*5/8;
+  const ctx=canvas.getContext("2d");
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  // Cache glyph trails in an atlas. Each frame only moves the strips.
+  const atlas=document.createElement("canvas");
+  atlas.width=24*32;atlas.height=620;
+  if(rain){
+    const pen=atlas.getContext("2d");
+    pen.font="16px monospace";pen.textAlign="center";
+    for(let i=0;i<32;i++)for(let j=0;j<30;j++){
+      pen.globalAlpha=Math.pow((j+1)/30,1.8);
+      pen.fillStyle=j===29?"#defff2":j>=27?"#7afbb7":"#43d99f";
+      pen.fillText(String.fromCharCode((j+i)%3?0xff66+Math.floor(Math.random()*52):48+Math.floor(Math.random()*10)),12+i*24,20*j+19);
+    }
+  }
+  const strips=Array.from({length:lightweight?78:142},(_,i)=>({
+    x:(i*1186.63)%1920,start:i*373.774%1920,rate:57+(i*71.37)%144,depth:.58+(i*7.37)%0.42
+  }));
+  function render(t){
+    ctx.clearRect(0,0,w,h);
+    ctx.save();ctx.scale(w/1920,h/1200);
+    if(rain){
+      for(const [i,s] of strips.entries()){
+        const end=(s.start+t*s.rate)%1920;
+        ctx.globalAlpha=s.depth**1.5*.98;
+        ctx.drawImage(atlas,24*((i+Math.floor(t*1.25+i*.47))%32),0,24,620,s.x,end-620*s.depth,24*s.depth,620*s.depth);
+      }
+    }else{
+      const layers=lightweight?44:86;
+      for(let i=0;i<layers;i++){
+        const d=i/layers, phase=d*3+t*.21;
+        const y=610+460*d+Math.cos(phase)*80;
+        ctx.beginPath();
+        ctx.moveTo(-50,y+125*Math.sin(phase));
+        ctx.bezierCurveTo(470,y+490*Math.cos(phase),490,y-680+190*Math.sin(phase),930,y-250+300*Math.sin(phase));
+        ctx.bezierCurveTo(1400,y+420*Math.cos(phase),1370,y+420*Math.sin(phase),2000,y-180+160*Math.cos(phase));
+        ctx.strokeStyle=i%8?"#be9eff":"#ededff";
+        ctx.globalAlpha=.09+.43*Math.sin(d*14-t*.44)**8;
+        ctx.lineWidth=i%8?1.1:1.55;ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  let frame,last=0;
+  function tick(now){
+    if(!last||now-last>=(lightweight?31:0)){
+      if(last)phase.current+=Math.min(now-last,52)*speed/1000;
+      render(phase.current);last=now;
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  function resume(){
+    cancelAnimationFrame(frame);last=0;
+    render(phase.current);
+    if(!paused&&!document.hidden&&!reduced.matches)frame=requestAnimationFrame(tick);
+  }
+  resume();
+  document.addEventListener("visibilitychange",resume);
+  reduced.addEventListener("change",resume);
+  return ()=>{cancelAnimationFrame(frame);document.removeEventListener("visibilitychange",resume);reduced.removeEventListener("change",resume)};
+ },[scene,paused,lightweight,speed]);
+ return <canvas aria-hidden="true" ref={ref} className="liveBackdrop"/>;
+}
+
 export const LiveScene = React.memo(function LiveScene({ scene, motion, speed, lightweight, paused }) {
   const kind = weather[scene];
+  if(motion&&(scene==="rain"||scene==="dunes"))return <LiveBackdrop {...{scene,speed,paused,lightweight}}/>;
   return <>
     {scene === "orbit" && <Rings {...{ motion, speed, lightweight, paused }} />}
     {isPlanet(scene) && <Globe {...{ scene, motion, speed, lightweight, paused }} />}

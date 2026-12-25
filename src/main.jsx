@@ -305,10 +305,10 @@ function App() {
       360,
     );
   }
-  function notify(message) {
+  function notify(message,delay=3800) {
     const id = uuid();
-    setNotices((list) => [...list.slice(-2), { id, message }]);
-    setTimeout(() => dismiss(id), 3800);
+    setNotices(list=>[...list.filter(n=>n.message!==message).slice(-1),{id,message}]);
+    setTimeout(() => dismiss(id), delay);
   }
   effect(() => {
     function outside(e) {
@@ -318,8 +318,8 @@ function App() {
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
   React.useLayoutEffect(() => {
-    sky(canvas.current, prefs.scene, prefs.lightweight ? .63 : 1);
-  }, [prefs.scene, prefs.lightweight]);
+    sky(canvas.current, prefs.scene, prefs.lightweight ? .63 : 1,prefs.motion);
+  }, [prefs.scene, prefs.lightweight,prefs.motion]);
   const [wall, setWall] = state("");
   effect(() => {
     let active = true,
@@ -388,9 +388,9 @@ function App() {
       const row = await locked.store.read();
       if (epoch.current !== token) return;
       if (!row) {
-        if (old.store.client) {
-          const status = await old.store.client.rpc("kystik_session_active");
-          if (status.data === false && old === current.current) logout();
+        if (locked.store.client) {
+          const status = await locked.store.client.rpc("kystik_session_active");
+          if (status.data === false && token === epoch.current) logout();
         }
         throw Error(translate("Хранилище недоступно"));
       }
@@ -547,7 +547,7 @@ function App() {
           return;
         }
         if (modal) setModal("");
-        else go("home");
+        else if(!busy)go("home");
       }
       if (e.ctrlKey && e.key.toLowerCase() === "l" && session && !locked) {
         e.preventDefault();
@@ -619,6 +619,17 @@ function App() {
     });
   }
   const data = session?.data;
+  useDevices(session?.store||locked?.store||cloudAuth,notify,logout);
+  useMouseNavigation(session,page,modal,setModal,go,busy);
+  const [backup,setBackup]=state(window.kystikBackup||null);
+  effect(()=>{if(session&&backup&&!prefs.stream)setModal("profile")},[!!session,backup,prefs.stream]);
+  const [spinning,spin]=state(false);
+  async function manualRefresh(){
+    if(spinning||busy)return;
+    spin(true);
+    try{await Promise.all([refresh(),new Promise(done=>setTimeout(done,680))])}
+    finally{spin(false)}
+  }
   effect(() => {
     if (!desktop) return;
     native("capacity:" + (!data ? "locked" : (remote ? "cloud:" : "local:") + usedBytes(data)));
@@ -685,7 +696,7 @@ function App() {
         <div className="stage" key={prefs.scene}>
           <canvas ref={canvas} />
           <LiveScene scene={prefs.scene} motion={prefs.motion} speed={prefs.speed}
-            lightweight={prefs.lightweight} paused={!!modal || page === "photos"} />
+            lightweight={prefs.lightweight} paused={!!modal || (page==="library"&&collectionTab==="photos") || busy} />
         </div>
         {prefs.scene === "photo" && wall && <img src={wall} alt="" />}
         {prefs.scene === "aurora" && <div className="borealis" />}
@@ -698,7 +709,7 @@ function App() {
           </div>
         )}
       </div>
-      <div className="shade" />
+      <div className="shade" /><ExternalPrompt/>
       <header
         onMouseDown={(e) => {
           if (e.target === e.currentTarget && e.button === 0) native("drag");
@@ -707,7 +718,7 @@ function App() {
           if (e.target === e.currentTarget) native("max");
         }}
       >
-        <button className="brand" onClick={() => go("home")}>
+        <button className="brand" disabled={busy} onClick={() => go("home")}>
           <Logo /> Kystik
         </button>
         <div className="toolbar">
@@ -1004,7 +1015,7 @@ function App() {
             <div className="row">
               <Icon
                 icon={ArrowLeft}
-                title={translate("Меню")}
+                title={translate("Меню")} disabled={busy}
                 action={() => go("home")}
               />
               <h2>{title}</h2>
@@ -1012,7 +1023,7 @@ function App() {
               <Icon
                 icon={RefreshCw}
                 title={translate("Обновить")}
-                action={refresh}
+                action={manualRefresh} disabled={spinning||busy}
               />
             </div>
             {page === "library" ? <>
@@ -1076,7 +1087,7 @@ function App() {
             {modal === "search" ? (
               <VaultSearch data={data} onSelect={openSearchResult} />
             ) : modal === "profile" ? (
-              <Profile {...context} logout={logout} />
+              <Profile {...context} backup={backup} clearBackup={()=>setBackup(null)} logout={logout} />
             ) : (
               <Settings
                 {...context}

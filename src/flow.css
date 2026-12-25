@@ -1,0 +1,75 @@
+.app .toolbar .accountBadge+.status{margin-inline:13px 10px}
+.app .toolbar .status{gap:9px}
+.app .workspace .filesLayout>aside .seg.fileTabs{
+ grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px;
+ padding:4px;gap:4px;min-height:50px;overflow:hidden;
+}
+.app .workspace .filesLayout .seg.fileTabs button{
+ border-radius:20px;min-height:40px;padding:4px 5px;
+ line-height:1.2;font-size:clamp(.72rem,5.1cqi,.86rem);border:0;
+}
+.app .workspace .filesLayout .seg.fileTabs button.selected{
+ background:color-mix(in srgb,var(--accent) 15%,#101620);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent);
+}
+.app .workspace .filesLayout .fileTabs button span{white-space:normal;overflow-wrap:anywhere}
+.app .workspace .filesLayout .fileTabs .sourceFull{display:none}
+.app .workspace .filesLayout .fileTabs .sourceShort{display:block}
+.app .num{display:flex;align-items:center;justify-content:center;min-width:64px;font-size:.81rem;color:#c4cfe0;gap:1px}
+.app .stepper .num input{width:5ch;padding:5px 0;text-align:center;min-height:0;border:0;border-radius:6px;color:white;background:transparent;font:inherit;font-variant-numeric:tabular-nums}
+.app .stepper:focus-within{border-color:var(--accent)}
+.app .stepper .num input:focus{outline:none;background:var(--soft)}
+.app .workspace canvas.transferCode{position:relative;inset:auto;z-index:auto;display:block;flex:none;align-self:center;max-width:100%;margin:4px auto;pointer-events:auto}
+.app canvas.transferCode[hidden]{display:none}
+.app .qrMaker{align-items:stretch;gap:18px;margin:0 auto;overflow-y:auto;max-height:100%}
+.app .qrMaker textarea{resize:vertical;min-height:84px;max-height:160px;padding:15px}
+.app .qrMaker button{flex:none}
+.app .workspace .qrMaker canvas.transferCode{max-width:min(100%,30dvh)}
+.app .prior{border-top:1px solid var(--line);padding-top:14px}
+.app .prior summary{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:.9rem;color:var(--accent)}
+.app .prior svg{width:18px}
+.app .prior .row{padding-block:8px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.app .prior button,.app .deviceList button{padding:9px 13px;min-height:35px}
+.app .prior>small{display:block;margin-top:12px}
+.app .externalPrompt{color:inherit;background:var(--panel,#101723);border:1px solid var(--edge);border-radius:20px;width:min(410px,90vw);padding:26px;box-shadow:0 20px 70px #0007}
+.externalPrompt::backdrop{background:#010511aa;backdrop-filter:blur(8px)}
+.externalPrompt>svg{color:var(--accent);margin-bottom:14px}
+.externalPrompt p{overflow-wrap:anywhere;max-height:28dvh;overflow:auto;user-select:text;font-size:.93rem;margin:14px 0 24px;color:#c6d3e6}
+.externalPrompt .actions button,.backupTabs button{flex:1}
+.app .dialog:has(.deviceList){overflow:hidden}
+.app .deviceList{position:relative;height:min(375px,65dvh);overflow:hidden;gap:10px;padding:1px}
+.app .deviceScroll{overflow:auto;flex:1;min-height:0;padding:0 3px 4px 0}
+.app .deviceList .hubRow{border:0;border-bottom:1px solid var(--line);background:transparent;flex-wrap:nowrap;padding:14px 0;border-radius:0}
+.deviceList .hubRow>svg{width:18px;flex:none;color:var(--accent)}
+.deviceList .hubRow>div{min-width:0}
+.deviceList .hubRow strong{font-size:.87rem}
+.deviceList .hubRow>small,.deviceList .hubRow button{max-width:32%;text-align:center}
+.app .confirmRow{position:absolute;inset:0;display:grid;align-content:center;justify-content:stretch;grid-template-columns:1fr 1fr;gap:14px;background:#0d1421f7;border-radius:18px;padding:18px}
+.confirmRow div{grid-column:1/-1;text-align:center;display:grid;gap:12px;padding:16px}
+.backupTabs{display:flex;gap:6px}
+.app .backupTabs button[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--edge)}
+.app .transfer .actions{margin-top:14px}
+.scenery.rain .stars{display:none}
+.scenery .stage .liveBackdrop{z-index:-2}
+@keyframes soften{from{opacity:0;transform:translateY(7px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes recheck{to{transform:rotate(360deg)}}
+@keyframes gentlePan{from{transform:scale(1.015) translateX(.6%)}to{transform:scale(1.055) translateX(-1%)}}
+@media (prefers-reduced-motion:no-preference){
+ .app:not(.still) :is(.workspace,.launchpad,.dialog,.confirmRow,.externalPrompt[open],.filesLayout,.generator,.deviceList,.prior[open] .row,.backupPicker){animation:soften .4s cubic-bezier(.2,.72,.24,1) both}
+ .app:not(.still) .workspace canvas.transferCode:not([hidden]){animation:soften .42s cubic-bezier(.19,.7,.25,1) both}
+ .app:not(.still) button:disabled .lucide-refresh-cw{animation:recheck .68s cubic-bezier(.24,.62,.48,1) infinite}
+ .app:not(.still) :is(button,.toolbar .icon,.fileTabs button){transition:background-color .26s,color .24s,border-color .25s,box-shadow .3s,transform .28s cubic-bezier(.2,.7,.21,1)}
+ .app:not(.still):not([data-lite]) .scenery:is(.forest,.blossom,.sand,.city,.sunset,.moonlake,.glacier,.express,.nebula,.ocean,.lotus,.pearl) .stage>canvas:first-child{animation:gentlePan calc(28s / var(--speed)) ease-in-out infinite alternate}
+ .app[data-modal] .scenery .stage>canvas{animation-play-state:paused!important}
+}
+@media(max-width:480px){.app .deviceList .hubRow>svg{display:none}.app .workspace .filesLayout>aside .seg.fileTabs{min-height:46px}.app .deviceList .hubRow button{padding:8px;font-size:.8rem}}
+.app .transfer .actions button{width:auto;flex:1;margin:0;padding:10px 12px}
+.app .transfer .actions small{flex:1 0 100%;order:3}
+.pendingFiles{display:grid;gap:8px;max-height:min(20vh,170px);overflow:auto;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.pendingFiles .row{font-size:.84rem;color:#bac4d6;gap:8px;padding:4px}
+.pendingFiles .row[aria-current=true]{color:var(--accent)}
+.pendingFiles svg{width:15px;height:15px;flex:none}
+.pendingFiles span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.app:has(.updateBadge) .notifications{bottom:59px}
+@media(min-width:950px){.app .notifications{right:28px;left:auto;transform:none;width:min(380px,36vw);align-items:flex-end;bottom:57px}}
+.app .toolbar .accountBadge+.status{flex-shrink:0}

@@ -314,6 +314,25 @@ const english = {
   "Хранилище пока не создано. Выберите создание профиля.":
     "No vault yet. Create a profile first.",
 };
+Object.assign(english,{
+  "QR-код": "QR code",
+  "Подтвердить": "Confirm",
+  "История паролей": "Password history",
+  "Пароль восстановлен": "Password restored",
+  "Меняется только запись в Kystik.": "Only the record in Kystik changes.",
+  "Открыть в браузере?": "Open in browser?",
+  "Вход с нового устройства": "New device sign-in",
+  "Отозвать ссылку": "Revoke link",
+  "Ссылка отозвана": "Link revoked",
+  "Без входа · один получатель. Отозвать можно до получения файла.": "One recipient, no login. Revoke before the file is claimed.",
+  "Одноразовая ссылка": "One-time link",
+  "Пауза": "Pause",
+  "Продолжить": "Resume",
+  "Ожидание сети…": "Waiting for network…",
+  "Экспорт": "Export",
+  "Импорт": "Import",
+  "Не удалось открыть ссылку": "Could not open link"
+});
 export function translate(text) {
   return document.documentElement.lang === "en"
     ? (english[text] ?? text)

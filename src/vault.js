@@ -1,3 +1,5 @@
+import { managed } from "./transfers";
+export {manager} from "./transfers";
 import { translate } from "./language";
 import { createClient } from "@supabase/supabase-js";
 
@@ -244,8 +246,8 @@ export async function cloudLogin(config, email, password, signup) {
       if (!checked(await query.select("revision")).length)
         throw Error(conflict());
     },
-    upload:(id,blob,signal,progress)=>transfer(client,config,path(id),blob,signal,progress),
-    download:(id,signal,progress)=>transfer(client,config,path(id),null,signal,progress),
+    upload:(id,blob,signal,progress,control)=>control?managed(client,config,path(id),blob,progress,control):transfer(client,config,path(id),blob,signal,progress),
+    download:(id,signal,progress,control)=>control?managed(client,config,path(id),null,progress,control):transfer(client,config,path(id),null,signal,progress),
     async remove(id) {
       checked(await files.remove([path(id)]));
     },

@@ -239,10 +239,7 @@ function Settings({
           >
             <Minus />
           </button>
-          <output>
-            {value}
-            {suffix}
-          </output>
+          <NumberBox {...{value,min,max,label,suffix}} commit={v=>change(key,v)}/>
           <button
             aria-label={translate("Увеличить —") + " " + label}
             disabled={value >= max}
@@ -546,7 +543,7 @@ function Settings({
   );
 }
 
-function Profile({
+function Profile({backup,clearBackup,
   data,
   session,
   save,
@@ -557,7 +554,7 @@ function Profile({
   prefs,
   busy,
 }) {
-  const [edit, setEdit] = state("main");
+  const [edit, setEdit] = state(backup?"backup":"main");
   const [avatar, setAvatar] = state(data.avatar || "");
   const plans=['Developer','Unlimited · $99','Founder','Owner','Pro','Creator','VIP','Lifetime','Premium','Beta Tester']
   const [plan,setPlan]=state(plans.includes(data.plan)?data.plan:'custom')
@@ -600,7 +597,7 @@ function Profile({
         <p>{translate("Для редактирования профиля отключите режим стрима.")}</p>
       ) : (
         edit === "devices" ? <Devices {...{session,run,busy,notify}} back={() => setEdit("main")}/> :
-        edit === "backup" ? <Backups {...{session,run,busy,notify,save}} back={() => setEdit("main")}/> :
+        edit === "backup" ? <Backups {...{session,run,busy,notify,save,backup,clearBackup}} back={() => {clearBackup();setEdit("main")}}/> :
         <form onSubmit={submit} key={edit + account}>
           {edit === "main" ? (
             <>
@@ -689,9 +686,9 @@ function Profile({
           )}
         </form>
       )}
-      <button className="danger" onClick={logout}>
+      {edit==="main"&&<button className="danger" onClick={logout}>
         <LogOut /> {translate("Выйти")}
-      </button>
+      </button>}
     </>
   );
 }
@@ -1057,6 +1054,7 @@ function Workspace({
   const items = records.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated);
   const [picker,setPicker]=state(false)
   const [transfer,setTransfer]=state(null)
+  const [stage,setStage]=state("")
   const control=ref(null)
   effect(()=>()=>control.current?.abort(),[])
   const [copied,setCopied]=state(false)
@@ -1135,6 +1133,10 @@ function Workspace({
   }
   function put(record) {
     const {kind,...entry}=record;
+    if(kind==="secrets"){
+      const old=data.secrets.find(r=>r.id===entry.id);
+      if(old&&old.body!==entry.body)entry.history=[{body:old.body,date:old.updated},...(old.history||[]).filter(h=>h.body!==entry.body)].slice(0,10);
+    }
     return save({
       ...data,
       [page]: [
@@ -1184,6 +1186,7 @@ function Workspace({
   async function transferFiles(queue, sending) {
     const controller = new AbortController();
     const signal = controller.signal;
+    if(remote)controller.manager=vault.manager(signal,setStage);
     control.current = controller;
     let count = 0;
     let skipped = 0;
@@ -1194,14 +1197,15 @@ function Workspace({
         const id = sending ? uuid() : entry.id;
         const title = sending ? entry.name : entry.title;
         function update(label, percent, canCancel = true) {
-          setTransfer({direction:sending ? "upload" : "download",title,label: (queue.length > 1 ? (index+1)+"/"+queue.length+" · " : "") + translate(label),percent,canCancel});
+          setTransfer({queue,index,direction:sending ? "upload" : "download",title,label: (queue.length > 1 ? (index+1)+"/"+queue.length+" · " : "") + translate(label),percent,canCancel});
         }
-        const progress = (done,total) => update(sending ? "Отправка" : "Скачивание",Math.min(99,Math.round(100*done/(total || entry.size+28))));
+        let painted=0;
+        const progress = (done,total) => {if(done&&done!==total&&performance.now()-painted<65)return;painted=performance.now();update(sending ? "Отправка" : "Скачивание",Math.min(99,Math.round(100*done/(total || entry.size+28))));};
         if (!sending) {
           const handle = await chooseSavePath(title);
           signal.throwIfAborted();
           progress(0,entry.size+28);
-          const blob = await session.store.download(id,signal,progress);
+          const blob = await session.store.download(id,signal,progress,controller.manager);
           update("Расшифровка",100);
           const plain = await vault.decodeFile(entry,blob);
           signal.throwIfAborted();
@@ -1218,7 +1222,7 @@ function Workspace({
         progress(0,blob.size);
         let committing = false;
         try {
-          await session.store.upload(id,blob,signal,progress);
+          await session.store.upload(id,blob,signal,progress,controller.manager);
           signal.throwIfAborted();
           update("Сохранение",100,false);
           if (current.current !== latest) throw Error(translate("Сеанс заблокирован"));
@@ -1244,28 +1248,40 @@ function Workspace({
     } catch (error) {
       if (error.name === "AbortError") notify(translate("Передача отменена"));
       else throw error;
-    } finally { control.current=null; setTransfer(null); }
+    } finally { control.current=null; setTransfer(null);setStage(""); }
   }
   function uploadSelection(event) {
     const files = Array.from(event.target.files);
     event.target.value = "";
     if (files.length) run(() => transferFiles(files,true));
   }
+  const [sharedId,shared]=state(null);
+  effect(()=>{
+    if(!remote||!file||!item||prefs.stream)return;
+    let active=true;
+    const poll=async()=>{
+      const {data:drop,error}=await session.store.client.from("kystik_drops").select("expires").eq("file_id",item.id).maybeSingle();
+      if(active&&!error){
+        const valid=drop&&Date.parse(drop.expires)>Date.now();
+        shared(valid?item.id:null);
+        if(!valid)setShare("");
+      }
+    };
+    if(!share)poll().catch(()=>{});
+    const timer=setInterval(()=>poll().catch(()=>{}),15000);
+    return ()=>{active=false;clearInterval(timer)};
+  },[item?.id,share,prefs.stream,session.store]);
   function makeLink() {
     run(async () => {
-      const signed = await session.store.link(item.id);
-      const payload = vault.base64(
-        new TextEncoder().encode(
-          JSON.stringify({ signed, title: item.title, key: item.key }),
-        ),
-      );
-      const address = config.site + "/#receive=" + payload;
-      setShare(address);
+      const address=await createDrop(session.store,item);
+      if(streaming.current||current.current!==session)return;
+      shared(item.id);setShare(address);
       await copy(address);
     });
   }
   function remove() {
     run(async () => {
+      if(remote&&file)await revokeDrop(session.store,chosen);
       await save(toTrash(data,page,chosen));
       choose(items.find((a) => a.id !== chosen)?.id);
 
@@ -1436,7 +1452,14 @@ function Workspace({
       <article>
         {transfer?<div className="transfer"><div className="row">{transfer.direction==='upload'?<CloudUpload/>:<FileDown/>}<strong>{transfer.label}</strong><span className="spacer"/>{transfer.percent}%</div>
          <p>{mask('hideNames',transfer.title)}</p><div className="meter"><i style={{width:transfer.percent+'%'}}/></div>
-         {transfer.canCancel&&<button onClick={()=>control.current.abort()}><X/>{translate("Отмена")}</button>}
+         <div className="actions">{stage&&<button onClick={()=>control.current.manager.toggle()}>{stage==="active"?<Pause/>:<Play/>}{translate(stage==="active"?"Пауза":stage==="retry"?"Повторить":"Продолжить")}</button>}
+         {stage==="retry"&&<small>{translate("Ожидание сети…")}</small>}
+         {transfer.canCancel&&<button onClick={()=>control.current.abort()}><X/>{translate("Отмена")}</button>}</div>
+         {transfer.queue.length>1&&<div className="pendingFiles">
+           {transfer.queue.map((entry,i)=><div className="row" key={i} aria-current={i===transfer.index}>
+              {i<transfer.index?<Check/>:<FileDown/>}<span>{mask('hideNames',entry.name)}</span><small>{formatSize(entry.size)}</small>
+           </div>)}
+         </div>}
         </div>:draft ? (
           <form onSubmit={submit}>
             {privateEdit ? (
@@ -1571,6 +1594,7 @@ function Workspace({
                     action={() => copyPassword(item.body,prefs.clipboardSeconds,notify)}
                   />
                 </div>
+                {!prefs.stream&&<SecretHistory key={item.id} {...{item,put,run,busy,notify}}/>}
               </>
             )}
             {file && (
@@ -1600,14 +1624,16 @@ function Workspace({
                   {translate("Скачать")}
                 </button>
                 {photoSection && !prefs.stream && <button onClick={()=>setAlbumEdit(!albumEdit)}><FolderClosed/>{translate("Альбом")}</button>}
-                {remote&&!prefs.stream&&<button disabled={busy} onClick={share ? ()=>setShare("") : makeLink}><QrCode/>{translate(share ? "Закрыть передачу" : "Передать по QR")}</button>}
+                {remote&&!prefs.stream&&(sharedId===item.id ?
+                  <button disabled={busy} onClick={()=>run(async()=>{await revokeDrop(session.store,item.id);shared(null);setShare("");notify(translate("Ссылка отозвана"))})}><Link2Off/>{translate("Отозвать ссылку")}</button> :
+                  <button disabled={busy} onClick={makeLink}><QrCode/>{translate("Одноразовая ссылка")}</button>)}
                 </div>
                 {remote&&!prefs.stream&&share&&<>
                   <strong>{translate("Ссылка на час")}</strong>
                   <TransferCode address={share}/>
                   <div className="copyBox"><input aria-label={translate("Ссылка на файл")} readOnly value={share} onClick={e=>e.target.select()}/>
                   <button onClick={()=>copy(share)}>{copied?<ClipboardCheck/>:<Copy/>}{translate(copied?"Скопировано":"Копировать")}</button></div>
-                  <small>{translate("Ссылка содержит ключ файла. Для открытия нужен доступ к закрытому сайту Kystik.")}</small>
+                  <small>{translate("Без входа · один получатель. Отозвать можно до получения файла.")}</small>
                 </>}
               </>
             )}

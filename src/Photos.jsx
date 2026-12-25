@@ -108,6 +108,7 @@ export function PhotoGallery({title, position, total, busy, transfer, blob, onMo
   }
 
   return <dialog ref={dialog} className="photoGallery" aria-label={t("Галерея")} onWheel={onWheel}
+    onMouseUp={e=>{if(!busy&&(e.button===3||e.button===4))onMove(e.button===3?-1:1)}}
     onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={navigate}>
     <header>
       <strong>{title}</strong>

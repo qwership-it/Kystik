@@ -26,8 +26,19 @@ function useTrashCleanup({session,current,save,run,clock,busy}) {
   },[session,clock,busy]);
 }
 
-function Backups({session,run,busy,notify,save,back}) {
+function Backups({backup,clearBackup,session,run,busy,notify,save,back}) {
   const [file,setFile]=state(null);
+  const [importing,mode]=state(!!backup);
+  effect(()=>{
+    if(!desktop||!backup)return;
+    const c=new AbortController();
+    fetch("https://kystik.local/restore",{signal:c.signal}).then(response=>{
+      if(!response.ok)throw Error();
+      return response.blob()
+    }).then(blob=>{if(!c.signal.aborted)setFile(new File([blob],backup))})
+    .catch(()=>{if(!c.signal.aborted)notify(translate("Не удалось открыть копию"))});
+    return ()=>c.abort();
+  },[backup]);
   const [password,setPassword]=state("");
   const [progress,setProgress]=state("");
   const active=ref(true);
@@ -109,7 +120,7 @@ function Backups({session,run,busy,notify,save,back}) {
       signal.throwIfAborted();
       committing=true;
       await save(next);
-      notify(translate("Восстановлено")+" · "+count);
+      notify(translate("Восстановлено")+" · "+count);clearBackup();setFile(null);
     } catch(error) {
       if(!committing || !store.client)await Promise.allSettled(written.map(id=>store.remove(id)));
       throw error;
@@ -117,21 +128,23 @@ function Backups({session,run,busy,notify,save,back}) {
   }
   return <form onSubmit={event=>{
     event.preventDefault();
+    if(importing&&!file)return;
     run(async()=>{
       try { await (file?restoreBackup():createBackup()); }
       finally {if(active.current){setPassword("");setProgress("")}}
     });
   }}>
     <button type="button" disabled={busy} onClick={back}><ArrowLeft/>{translate("Назад")}</button>
-    <strong>{translate("Резервные копии")}</strong>
+    <div className="backupTabs">{[false,true].map(value=><button type="button" disabled={busy} key={String(value)} aria-pressed={importing===value}
+      onClick={()=>{mode(value);setPassword("");if(!value){clearBackup();setFile(null)}}}>{value?<Upload/>:<Download/>}{translate(value?"Импорт":"Экспорт")}</button>)}</div>
     <small>{translate("Копия включает записи, фото и файлы вне корзины. При восстановлении добавятся только отсутствующие элементы.")}</small>
-    <label className="backupPicker">
+    {importing&&<label className="backupPicker">
       <input hidden type="file" accept=".kystik" onChange={e=>{setFile(e.target.files[0]??null);e.target.value=""}}/>
       <FolderClosed/>{file?.name??translate("Выбрать копию для восстановления")}
-    </label>
-    {file&&<button type="button" disabled={busy} onClick={()=>setFile(null)}>{translate("Отмена")}</button>}
-    <Field type="password" strength={!file} autoComplete="new-password" label={translate("Пароль копии · от 12 символов")}
+    </label>}
+    {file&&<button type="button" disabled={busy} onClick={()=>{clearBackup();setFile(null)}}>{translate("Отмена")}</button>}
+    <Field type="password" strength={!importing} autoComplete="new-password" label={translate("Пароль копии · от 12 символов")}
       required minLength={12} value={password} onChange={e=>setPassword(e.target.value)}/>
-    <button className="primary" disabled={busy}>{progress||translate(file?"Восстановить":"Создать копию")}</button>
+    <button className="primary" disabled={busy||(importing&&!file)}>{progress||translate(importing?"Восстановить":"Создать копию")}</button>
   </form>;
 }

@@ -38,6 +38,13 @@ Section "Kystik"
     FileClose $0
     Exec '"$INSTDIR\Kystik.exe"'
   !else
+    ReadRegStr $0 HKCU "Software\Classes\.kystik" ""
+    StrCmp $0 "" 0 +2
+    WriteRegStr HKCU "Software\Classes\.kystik" "" "Kystik.Backup"
+    WriteRegStr HKCU "Software\Classes\Kystik.Backup" "" "Kystik backup"
+    WriteRegStr HKCU "Software\Classes\Kystik.Backup\DefaultIcon" "" '"$INSTDIR\Kystik.exe",0'
+    WriteRegStr HKCU "Software\Classes\Kystik.Backup\shell\open\command" "" '"$INSTDIR\Kystik.exe" "%1"'
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\Kystik.lnk" "$INSTDIR\Kystik.exe"
     CreateShortcut "$DESKTOP\Kystik.lnk" "$INSTDIR\Kystik.exe"
@@ -49,6 +56,12 @@ SectionEnd
 
 !ifndef PORTABLE
 Section "Uninstall"
+  ReadRegStr $0 HKCU "Software\Classes\.kystik" ""
+  StrCmp $0 "Kystik.Backup" 0 +2
+  DeleteRegValue HKCU "Software\Classes\.kystik" ""
+  DeleteRegKey /ifempty HKCU "Software\Classes\.kystik"
+  DeleteRegKey HKCU "Software\Classes\Kystik.Backup"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   Delete "$SMPROGRAMS\Kystik.lnk"
   Delete "$DESKTOP\Kystik.lnk"
   Delete "$INSTDIR\web\index.html"

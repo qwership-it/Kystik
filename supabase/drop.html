@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sQlLXUCj6yqmdXwyJMyL/7Gyc2UspixN7WpyDNel51w='; style-src 'unsafe-inline'; connect-src https://padfgotuyaxsdlkpjqyy.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Kystik Drop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 80% 90%,#233758,transparent 58%),#070b13;color:#eff6ff;display:grid;place-items:center;font:16px/1.55 system-ui}
+main{width:min(420px,92vw);text-align:center;padding:36px 26px;background:#111927e0;border:1px solid #ffffff20;border-radius:26px}
+b{letter-spacing:.28em;font-size:13px}svg{display:block;margin:28px auto 18px;color:#99caff}
+h1{font-size:23px;margin:0;overflow-wrap:anywhere}p{color:#b4c3d9;margin:12px auto 26px}button{background:#9bccff;color:#081427;font:inherit;font-weight:650;width:100%;padding:13px;border-radius:14px;border:0;cursor:pointer}button:disabled{opacity:.65}
+</style>
+<main><b>KYSTIK DROP</b><svg width="48" height="48" viewBox="0 0 48 48" stroke="currentColor" stroke-width="2.5" fill="none"><rect x="7" y="19" width="34" height="25" rx="7"/><path d="M14 19v-5a10 10 0 0 1 20 0v5M24 28v8"/></svg>
+<h1>Зашифрованный файл</h1><p role="status">Для скачивания нужна полная одноразовая ссылка от отправителя.</p><button hidden>Получить файл</button></main>
+<script>
+const api="https://padfgotuyaxsdlkpjqyy.supabase.co",button=document.querySelector("button"),statusLine=document.querySelector("p");
+const [ticket,secret]=location.hash.slice(1).split(".");
+const bytes=s=>Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),x=>x.charCodeAt(0));
+async function openBox(raw,data){
+ const key=await crypto.subtle.importKey("raw",bytes(raw),"AES-GCM",false,["decrypt"]);
+ return crypto.subtle.decrypt({name:"AES-GCM",iv:data.slice(0,12)},key,data.slice(12));
+}
+let info,ready;
+if(/^[a-f0-9-]{36}$/.test(ticket)&&/^[A-Za-z0-9_-]{43}$/.test(secret||"")){
+ button.hidden=false;
+ statusLine.textContent="Ссылка сработает один раз. Вход в Kystik не нужен.";
+ button.onclick=async()=>{
+  if(ready){ready.click();return}
+  button.disabled=true;
+  try{
+   if(!info){
+    statusLine.textContent="Проверяем ссылку…";
+    const claim=await fetch(api+"/rest/v1/rpc/kystik_claim",{method:"POST",cache:"no-store",headers:{apikey:"sb_publishable_Mf_co50Cv3yhYmymHJUXGg__kg3mIcn","Content-Type":"application/json"},body:JSON.stringify({ticket})});
+    if(!claim.ok)throw Error();
+    const box=await claim.json();
+    if(!box){statusLine.textContent="Ссылка уже использована, отозвана или истекла.";button.hidden=true;return}
+    info=JSON.parse(new TextDecoder().decode(await openBox(secret,bytes(box))));
+    history.replaceState(null,"",location.pathname);
+   }
+   const url=new URL(info.signed);
+   if(url.origin!==api||!url.pathname.startsWith("/storage/v1/object/sign/noctis-private/"))throw Error();
+   statusLine.textContent="Скачиваем и расшифровываем на устройстве…";
+   const response=await fetch(url,{cache:"no-store",redirect:"error",credentials:"omit"});
+   if(!response.ok)throw Error();
+   const plain=await openBox(info.key,new Uint8Array(await response.arrayBuffer()));
+   ready=document.createElement("a");
+   ready.download=String(info.title).replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e]/g,"_");
+   ready.href=URL.createObjectURL(new Blob([plain],{type:"application/octet-stream"}));
+   document.querySelector("h1").textContent=ready.download;
+   statusLine.textContent="Файл готов. Открывайте файлы только от знакомых отправителей.";
+   button.textContent="Сохранить файл";
+   ready.click();
+  }catch{statusLine.textContent="Не удалось получить файл. Повторите попытку в этой вкладке или запросите новую ссылку.";button.textContent="Повторить"}
+  finally{button.disabled=false}
+ };
+}
+</script></html>
