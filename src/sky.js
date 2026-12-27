@@ -26,7 +26,7 @@ export function sky(canvas, scene, resolution = 1, live = false) {
     night.addColorStop(0,"#020906");night.addColorStop(.65,"#071d17");night.addColorStop(1,"#010909");
     ctx.fillStyle=night;ctx.fillRect(0,0,width,height);return;
   }
-  if (drawScene(scene, ctx, width, height, rand, halo)) return;
+  if (drawScene(scene, ctx, width, height, rand, halo, live)) return;
   if (scene === "sunset") {
     const dusk = ctx.createLinearGradient(0, 0, 0, height);
     ["#100f27", "#412344", "#b85358", "#ffa871", "#703861"].forEach((c, i) =>
@@ -103,7 +103,7 @@ export function sky(canvas, scene, resolution = 1, live = false) {
       [0, "#144657"],
       [1, "#040712"],
     ]);
-    for (let x = 0; x < width; x += 2) {
+    if(!live)for (let x = 0; x < width; x += 2) {
       const base =
         490 +
         105 * Math.cos(x / 176) +

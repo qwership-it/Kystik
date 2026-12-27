@@ -17,7 +17,7 @@
 .launchTile svg{width:42px;height:42px;color:var(--accent);transition:transform .32s ease;filter:drop-shadow(0 3px 14px color-mix(in srgb,var(--accent) 25%,transparent))}
 .app .launchTile:hover,.app .launchTile:focus-visible {border-color:color-mix(in srgb,var(--accent) 65%,transparent);transform:translateY(-4px);background:color-mix(in srgb,var(--accent) 11%,#0b111fe8)}
 .app .launchTile:hover svg{transform:scale(1.09)}
-.launchTile:active:not(.picked):after {content:"";position:absolute;bottom:0;left:15%;width:70%;height:2px;background:var(--accent);animation:holdTile 1.1s linear}
+.launchTile[data-holding]:after {content:"";position:absolute;bottom:0;left:15%;width:70%;height:2px;background:var(--accent);border-radius:8px;transform-origin:left;pointer-events:none;animation:holdTile 1.1s linear both}
 @keyframes holdTile{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .app .launchTile.picked{z-index:5;cursor:grabbing;transform:scale(1.04);border-color:var(--accent);background:#101724;box-shadow:0 12px 40px #0008}
 .app .launchTiles.list{grid-template-columns:1fr;width:min(420px,100%);margin:auto}
@@ -63,3 +63,9 @@
   .app .workspace:has(.subNav) .inlinePhoto img{max-height:clamp(125px,calc(100dvh - 555px),300px)}
   .app .workspace:has(.subNav) article:has(.inlinePhoto){gap:11px}
 }
+.launchSlot:has(.picked){z-index:6}
+.app .launchTile.picked{will-change:translate;pointer-events:auto;backdrop-filter:none}
+.app .launchTile.picked,.app .launchTile[data-holding]{-webkit-user-drag:none}
+.app .launchTile[data-holding] {border-color:var(--accent)}
+.app.still .launchTile[data-holding]:after{animation:none}
+@media(prefers-reduced-motion:reduce){.app .launchTile[data-holding]:after{animation:none}}

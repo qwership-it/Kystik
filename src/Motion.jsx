@@ -1,3 +1,4 @@
+import { Atmosphere } from "./Atmosphere";
 import React, { useEffect, useRef } from "react";
 import { Rings } from "./Rings";
 import { Details } from "./Details";
@@ -141,11 +142,12 @@ export const LiveScene = React.memo(function LiveScene({ scene, motion, speed, l
   const kind = weather[scene];
   if(motion&&(scene==="rain"||scene==="dunes"))return <LiveBackdrop {...{scene,speed,paused,lightweight}}/>;
   return <>
+    <Atmosphere {...{scene,motion,speed,paused,lightweight}}/>
     {scene === "orbit" && <Rings {...{ motion, speed, lightweight, paused }} />}
     {isPlanet(scene) && <Globe {...{ scene, motion, speed, lightweight, paused }} />}
     {motion && !lightweight && isPlanet(scene) && <div className="moonTrack" aria-hidden="true"><i /></div>}
     {!lightweight && <Details scene={scene} />}
-    {motion && kind && <Particles kind={kind} lightweight={lightweight} />}
+    {motion && kind && !["wave","city","signal"].includes(scene) && <Particles kind={kind} lightweight={lightweight} />}
     {motion && scene === "signal" && <div className="lightBeam" />}
     {motion && scene === "eclipse" && <div className="corona" />}
     {motion && scene === "nebula" && <div className="borealis" />}

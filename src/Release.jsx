@@ -1,6 +1,6 @@
-const version="v2.3.0";
+const version="v2.3.1";
 const githubReleases="https://github.com/qwership-it/Kystik/releases";
-const installedNotes="Kystik 2.3.0\n\n• Вход с нового устройства вызывает оповещение в приложении и в трее Windows. Установленная версия запоминает идентификатор устройства в реестре.\n• В «Коллекции → Пароли» можно вернуть одно из десяти предыдущих значений. Изменения касаются только записи в Kystik.\n• Файлы и фотографии можно передавать без входа. Одноразовая ссылка действует до часа, её можно отозвать до получения.\n• Облачные передачи поддерживают очередь, паузу и возобновление после обрыва в открытом разделе.\n• Импорт и экспорт копий разделены. Установленная версия Windows открывает файлы .kystik двойным щелчком.\n• Боковые кнопки мыши переключают разделы и фотографии. Числа в настройках и генераторе можно вводить с клавиатуры.\n• Выровнены вкладки файлов и QR-код. Подтверждение открытия ссылок в Windows оформлено в стиле приложения. Окно сеансов сохраняет размер.\n• Исправлены края градиентов, оживлены «Матрица» и волны. Смягчены переходы и добавлена анимация обновления.";
+const installedNotes="Kystik 2.3.1 · Локальная сборка\n\n• Плитки можно двигать во время удержания. Полоса сбрасывается при отмене и потере фокуса.\n• Кнопки генератора выровнены. На узком экране действия переносятся на второй ряд.\n• В 12 темах появились новые эффекты движения, света и отражений.";
 
 function UpdateNotice({prefs,config,notify}){
   const [offer,setOffer]=state(null);
@@ -28,7 +28,7 @@ function UpdateNotice({prefs,config,notify}){
         if(!response.ok)throw Error();
         const release=await response.json();
         if(!active)return;
-        if(release.number>20300 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
+        if(release.number>20301 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
           setOffer(release);
           open();
         }else if(manual.current)open();
@@ -78,7 +78,7 @@ function UpdateNotice({prefs,config,notify}){
       <h3>{translate(offer?"Доступно обновление":"Что нового")}</h3>
       <div className="releaseNotes">{offer ? offer.notes || translate("Журнал изменений доступен на GitHub") : installedNotes}</div>
       <div className="actions">
-        <a href={githubReleases+"/tag/"+tag} target="_blank" rel="noreferrer">GitHub</a>
+        {offer&&<a href={githubReleases+"/tag/"+tag} target="_blank" rel="noreferrer">GitHub</a>}
         {installed ? <strong>{translate("Перезапустите Kystik")}</strong> : offer && <>
           <button onClick={()=>panel.current.close()}>{translate("Позже")}</button>
           {desktop ? <button className="primary" disabled={pending} onClick={()=>{

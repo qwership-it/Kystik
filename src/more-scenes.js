@@ -1,5 +1,5 @@
 import { landscape } from "./landscapes";
-export function drawMoreScenes(scene, { ctx, width, height, rand, halo, horizon, circle }) {
+export function drawMoreScenes(scene, { ctx, width, height, rand, halo, horizon, circle, live }) {
   if (scene === "city" || scene === "express") {
     const dusk = scene === "express";
     horizon(dusk ? ["#140f33","#553c79","#e37782","#35264a"] : ["#080b1b", "#1a1e40", "#4b3551", "#0d1226"]);
@@ -73,6 +73,7 @@ export function drawMoreScenes(scene, { ctx, width, height, rand, halo, horizon,
       for(let x=20;x<width;x+=70) ctx.fillRect(x,889,5,3);
       return true;
     }
+    if(live)return true;
     ctx.lineWidth = .7;
     ctx.strokeStyle = "#bcd3ec29";
     ctx.beginPath();

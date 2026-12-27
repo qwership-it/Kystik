@@ -59,7 +59,7 @@
  .app:not(.still) .workspace canvas.transferCode:not([hidden]){animation:soften .42s cubic-bezier(.19,.7,.25,1) both}
  .app:not(.still) button:disabled .lucide-refresh-cw{animation:recheck .68s cubic-bezier(.24,.62,.48,1) infinite}
  .app:not(.still) :is(button,.toolbar .icon,.fileTabs button){transition:background-color .26s,color .24s,border-color .25s,box-shadow .3s,transform .28s cubic-bezier(.2,.7,.21,1)}
- .app:not(.still):not([data-lite]) .scenery:is(.forest,.blossom,.sand,.city,.sunset,.moonlake,.glacier,.express,.nebula,.ocean,.lotus,.pearl) .stage>canvas:first-child{animation:gentlePan calc(28s / var(--speed)) ease-in-out infinite alternate}
+ .app:not(.still):not([data-lite]) .scenery:is(.forest,.blossom,.sand,.sunset,.glacier,.nebula,.ocean,.lotus,.pearl) .stage>canvas:first-child{animation:gentlePan calc(28s / var(--speed)) ease-in-out infinite alternate}
  .app[data-modal] .scenery .stage>canvas{animation-play-state:paused!important}
 }
 @media(max-width:480px){.app .deviceList .hubRow>svg{display:none}.app .workspace .filesLayout>aside .seg.fileTabs{min-height:46px}.app .deviceList .hubRow button{padding:8px;font-size:.8rem}}
@@ -73,3 +73,30 @@
 .app:has(.updateBadge) .notifications{bottom:59px}
 @media(min-width:950px){.app .notifications{right:28px;left:auto;transform:none;width:min(380px,36vw);align-items:flex-end;bottom:57px}}
 .app .toolbar .accountBadge+.status{flex-shrink:0}
+/* Buttons in one action group share geometry across all skins. */
+.app .actions{align-items:stretch;--group-radius:clamp(0px,calc(var(--radius)*.65),22px)}
+.app .workspace .actions>:is(button,a),.app .dialog .actions>:is(button,a),
+.app .externalPrompt .actions button,.app .releaseDialog .actions>:is(a,button){
+  min-height:44px;border-radius:var(--group-radius);line-height:1.28;box-sizing:border-box;
+}
+.app .workspace .generator{container-type:inline-size}
+.app .workspace .generator>.actions,.app .workspace .generator form .actions{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin-top:5px;
+}
+.app .workspace .generator>.actions{grid-template-columns:minmax(0,1.52fr) minmax(0,1fr) minmax(0,1.15fr)}
+.app .workspace .generator .actions>button{margin:0;width:100%;min-width:0;padding:10px 6px;min-height:46px;gap:7px;overflow-wrap:anywhere}
+.app .generator .actions .primary svg{color:inherit}
+@container(max-width:425px){
+ .app .workspace .generator>.actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app .workspace .generator>.actions>button:first-child{grid-column:1/-1}
+}
+@container(max-width:285px){
+ .app .workspace .generator .actions{grid-template-columns:1fr}
+}
+.scenery .stage .atmosphere{z-index:-2;object-fit:fill}
+.stage:has(.atmosphere) .polarCurtain,.stage:has(.atmosphere) .cityWater{display:none}
+.app .scenery .stage:has(.atmosphere) .lightBeam{top:31.75%;right:21.35%;transform-origin:100% 50%}
+.app .workspace .generator .actions>button:first-child:active .lucide-refresh-cw{transform:rotate(145deg)}
+.app .generator .lucide-refresh-cw{transition:transform .47s cubic-bezier(.15,.68,.22,1)}
+.app:not(.still) .launchSlot.receiving{animation:slotGlow .24s ease-out both}
+@keyframes slotGlow{from{outline-offset:0;outline-color:transparent}}

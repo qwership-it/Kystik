@@ -1,6 +1,6 @@
 import { drawMoreScenes } from "./more-scenes";
 
-export function drawScene(scene, ctx, width, height, rand, halo) {
+export function drawScene(scene, ctx, width, height, rand, halo, live=false) {
   function horizon(colors) {
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
     colors.forEach((color, index) => gradient.addColorStop(index / (colors.length - 1), color));
@@ -61,7 +61,7 @@ export function drawScene(scene, ctx, width, height, rand, halo) {
       ctx.moveTo(970 + n * 28, 830);
       ctx.lineTo(970 + n * 210, height);
     }
-    for (let y = 1; y < 370; y *= 1.35) {
+    if(!live)for (let y = 1; y < 370; y *= 1.35) {
       ctx.moveTo(0, 830 + y);
       ctx.lineTo(width, 830 + y);
     }
@@ -81,6 +81,7 @@ export function drawScene(scene, ctx, width, height, rand, halo) {
       ctx.fillStyle = Math.abs(x - 1510) < 70 ? "#ffe6b558" : "#93c3d92b";
       ctx.fillRect(x, 825 + rand() * 375, 4 + rand() * 74, rand() * 2);
     }
+    if(!live){
     const beam = ctx.createLinearGradient(1500, 0, 260, 0);
     beam.addColorStop(0, "#ffe8a6aa");
     beam.addColorStop(1, "#ffdf9300");
@@ -90,6 +91,7 @@ export function drawScene(scene, ctx, width, height, rand, halo) {
     ctx.lineTo(240, 230);
     ctx.lineTo(240, 570);
     ctx.fill();
+    }
     ctx.fillStyle = "#091425";
     ctx.beginPath();
     ctx.moveTo(1450, 850);
@@ -299,5 +301,5 @@ export function drawScene(scene, ctx, width, height, rand, halo) {
     return true;
   }
 
-  return drawMoreScenes(scene, { ctx, width, height, rand, halo, horizon, circle });
+  return drawMoreScenes(scene, { ctx, width, height, rand, halo, horizon, circle, live });
 }

@@ -9,63 +9,105 @@ function HomeTiles({sections, prefs, go, order, setOrder}) {
     [next[a],next[b]] = [next[b],next[a]];
     setOrder(next);
   }
-  function cancel() {
-    const drag = pointer.current;
-    if (!drag) return;
+  const before=ref(null);
+  const grid=ref();
+  React.useLayoutEffect(()=>{
+    const rects=before.current;
+    before.current=null;
+    if(!rects||!prefs.motion||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    for(const slot of grid.current.children){
+      const a=rects.get(slot), b=slot.getBoundingClientRect();
+      if(!a)continue;
+      const dx=a.left-b.left,dy=a.top-b.top;
+      if(Math.hypot(dx,dy)>1)slot.animate([{transform:"translate("+dx+"px,"+dy+"px)"},{transform:"none"}],
+        {duration:320,easing:"cubic-bezier(.2,.72,.24,1)"});
+    }
+  },[order]);
+  function cancel(e) {
+    const drag=pointer.current;
+    if(!drag||(e?.pointerId!=null&&e.pointerId!==drag.id))return;
+    pointer.current=null;
     clearTimeout(drag.timer);
+    cancelAnimationFrame(drag.frame);
+    delete drag.node.dataset.holding;
     drag.node.style.removeProperty("translate");
-    pointer.current = null;
-    setHeld(null);
-    setTarget(null);
+    if(drag.node.hasPointerCapture(drag.id))drag.node.releasePointerCapture(drag.id);
+    setHeld(null);setTarget(null);
   }
-  effect(() => {
-    window.addEventListener("blur", cancel);
-    return () => { window.removeEventListener("blur",cancel); clearTimeout(pointer.current?.timer); };
+  effect(()=>{
+    const reset=()=>{if(pointer.current){suppress.current=true;cancel()}};
+    const escape=e=>{if(e.key==="Escape"&&pointer.current){e.preventDefault();e.stopImmediatePropagation();reset()}};
+    window.addEventListener("keydown",escape,true);
+    window.addEventListener("blur",reset);
+    window.addEventListener("resize",reset);
+    document.addEventListener("visibilitychange",reset);
+    return ()=>{
+      window.removeEventListener("keydown",escape,true);
+      window.removeEventListener("blur",reset);
+      window.removeEventListener("resize",reset);
+      document.removeEventListener("visibilitychange",reset);
+      reset();
+    };
   },[]);
-  function start(e,index) {
-    if (e.button !== 0 || !e.isPrimary || pointer.current) return;
-    suppress.current = false;
-    const node = e.currentTarget;
-    node.setPointerCapture(e.pointerId);
-    const drag = {node, index, x:e.clientX, y:e.clientY, id:e.pointerId};
-    pointer.current = drag;
-    drag.timer = setTimeout(() => {
-      drag.active = true;
-      suppress.current = true;
-      setHeld(index);
-    },1100);
+  function destination(drag){
+    return drag.rects.findIndex(r=>drag.x>=r.left&&drag.x<=r.right&&drag.y>=r.top&&drag.y<=r.bottom);
   }
-  function destination(e) {
-    return [...e.currentTarget.closest(".launchTiles").children].findIndex(node => {
-      const r=node.getBoundingClientRect();
-      return e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom;
-    });
+  function paint(drag){
+    drag.frame=0;
+    if(pointer.current!==drag||!drag.active)return;
+    drag.node.style.translate=(drag.x-drag.startX)+"px "+(drag.y-drag.startY)+"px";
+    const next=destination(drag);
+    if(next!==drag.to){drag.to=next;setTarget(next)}
+  }
+  function start(e,index) {
+    if(e.button!==0||!e.isPrimary||pointer.current)return;
+    suppress.current=false;
+    const node=e.currentTarget;
+    node.setPointerCapture(e.pointerId);
+    const drag={node,index,id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY};
+    pointer.current=drag;
+    node.dataset.holding="true";
+    drag.timer=setTimeout(()=>{
+      if(pointer.current!==drag)return;
+      if(!node.isConnected||!node.hasPointerCapture(drag.id)||document.hidden)return cancel();
+      delete node.dataset.holding;
+      drag.active=true;
+      drag.rects=Array.from(grid.current.children,slot=>slot.getBoundingClientRect());
+      suppress.current=true;
+      setHeld(index);paint(drag);
+    },1100);
   }
   function move(e) {
     const drag=pointer.current;
-    if (!drag || drag.id !== e.pointerId) return;
-    const x=e.clientX-drag.x, y=e.clientY-drag.y;
-    if (!drag.active) {
-      if (Math.hypot(x,y)>12) { suppress.current=true; cancel(); }
+    if(!drag||drag.id!==e.pointerId)return;
+    if(!(e.buttons&1)){suppress.current=true;cancel();return}
+    drag.x=e.clientX;drag.y=e.clientY;
+    if(!drag.active){
+      if(Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>10)suppress.current=true;
       return;
     }
-    drag.node.style.translate=x+"px "+y+"px";
-    setTarget(destination(e));
+    if(!drag.frame)drag.frame=requestAnimationFrame(()=>paint(drag));
   }
-  function end(e) {
+  function end(e){
     const drag=pointer.current;
-    if (!drag || e.pointerId!==drag.id) return;
-    const to=destination(e);
-    if (drag.active && to>=0 && to!==drag.index) swap(drag.index,to);
+    if(!drag||e.pointerId!==drag.id)return;
+    drag.x=e.clientX;drag.y=e.clientY;
+    if(drag.active){
+      const to=destination(drag);
+      if(to>=0&&to!==drag.index){
+        before.current=new Map(Array.from(grid.current.children,(node,i)=>[node,i===drag.index?drag.node.getBoundingClientRect():drag.rects[i]]));
+        swap(drag.index,to);
+      }
+    }
     cancel();
   }
-  return <div className={"launchTiles"+(prefs.layout==="list"?" list":"")}>
+  return <div ref={grid} className={"launchTiles"+(prefs.layout==="list"?" list":"")}>
     {keys.map((key,i) => {
       const [,label,Symbol]=sections.find(row=>row[0]===key);
       return <div className={"launchSlot"+(target===i && i!==held?" receiving":"")} key={key}>
         <button type="button" className={"launchTile"+(held===i?" picked":"")} aria-label={label}
           onPointerDown={e=>start(e,i)} onPointerMove={move} onPointerUp={end} onPointerCancel={cancel}
-          onLostPointerCapture={cancel} onContextMenu={e=>e.preventDefault()}
+          onLostPointerCapture={cancel} onDragStart={e=>e.preventDefault()} onContextMenu={e=>e.preventDefault()}
           onKeyDown={e=>{
             if(!e.altKey || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;
             e.preventDefault();
