@@ -850,7 +850,7 @@ function FilesPanel(props) {
   const [external, pickExternal] = state(props.selection ? !!props.selection.external : rememberExternal);
   function setExternal(next) { remember(next); pickExternal(next); }
   const tabs = (
-      <div className="seg fileTabs" role="group" aria-label={translate("Файлы")}>
+      <div className="fileTabs" role="group" aria-label={translate("Файлы")}>
         <button className={!external ? "selected" : ""} aria-pressed={!external}
           disabled={props.busy} onClick={() => setExternal(false)}>
           <span>{translate("Хранилище")}</span>
@@ -858,8 +858,7 @@ function FilesPanel(props) {
         <button className={external ? "selected" : ""} aria-pressed={external}
           title={translate("Внешние источники")} aria-label={translate("Внешние источники")}
           disabled={props.busy} onClick={() => setExternal(true)}>
-          <span className="sourceFull">{translate("Внешние источники")}</span>
-          <span className="sourceShort">{translate("Источники")}</span>
+          <span>{translate("Источники")}</span>
         </button>
       </div>
   );
@@ -869,7 +868,7 @@ function FilesPanel(props) {
   </div>;
 }
 
-function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection, current, notify }) {
+function ExternalFiles({ data, save, run, prefs, mask, busy, selection, current }) {
   const customSources = data.externalSources ?? [];
   const files = data.externalFiles ?? [];
   const sources = [...storagePresets, ...customSources];
@@ -944,7 +943,6 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection, cu
   return (
     <div className="split externalFiles filesLayout">
       <aside>
-        {tabs}
         <button className="primary" disabled={busy || hide || !!editor} onClick={() => edit("source")}>
           <Plus /> {translate("Свой источник")}
         </button>
@@ -999,7 +997,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection, cu
               </button>
             </div>
 
-            {!prefs.stream && <CloudPack {...{current,save,run,notify}} location={source.title}/>}
+            {!prefs.stream && <CloudPack key={source.id} {...{current,save,run,busy}} location={source.title}/>}
             {selected ? <div className="externalEntry">
               <strong>{selected.title}</strong>
               <div className="actions">
@@ -1019,7 +1017,6 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection, cu
 }
 
 function Workspace({
-  tabs,
   current,
   page:section,
   selectedId,
@@ -1229,7 +1226,7 @@ function Workspace({
             if (photoSection && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)});
           }
         } catch (error) {
-          if(drive&&parts&&!committing)await removeExtra(session,{id,drive,parts}).catch(()=>{});
+          if(drive&&parts&&(!committing||!remote))await removeExtra(session,{id,drive,parts}).catch(()=>{});
           if (!drive&&(!committing || !remote)) await session.store.remove(id).catch(() => notify(translate("Проверьте хранилище после сбоя")));
           throw error;
         }
@@ -1374,7 +1371,6 @@ function Workspace({
   return (
     <div className={file ? "split filesLayout" : "split"}>
       <aside>
-        {tabs}
         {file&&<DriveSwitch {...{session,remote,drive,busy,run,save,notify}} change={id=>{
           switchDrive(id);mark([]);multiMode(false);setFilter("all");setQuery("");changePage(0);
           choose(data.files.find(f=>(f.drive||"")===id&&(fileKind(f)==="photos")===photoSection)?.id);

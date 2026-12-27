@@ -1,10 +1,68 @@
-.fileDeck{display:flex;flex-direction:column;gap:14px;min-height:0;flex:1}
-.app .fileDeck>.fileTabs{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(360px,100%);padding:4px;gap:0;flex:none;border-radius:20px;isolation:isolate}
-.fileDeck>.fileTabs:before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:16px;background:color-mix(in srgb,var(--accent) 15%,#101620);box-shadow:inset 0 0 0 1px var(--edge);transition:transform .36s cubic-bezier(.2,.8,.25,1);z-index:-1}
-.fileDeck[data-side=right]>.fileTabs:before{transform:translateX(100%)}
-.app .fileDeck>.fileTabs button{background:transparent;box-shadow:none;border:0;padding:5px;font-size:.81rem;min-height:35px;white-space:normal;line-height:1.2}
-.app .fileDeck>.fileTabs .selected{color:white}
-.fileDeck .sourceShort{display:none}
+/* Keep the tab rail independent of theme-specific .seg corners. */
+.fileDeck {
+  --rail: max(244px, 29%);
+  --rail-inset: 0px;
+  --rail-end: 21px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-height:0;
+  min-width:0;
+  flex:1;
+}
+@media(min-width:741px){
+  .app[data-design=studio] .fileDeck { --rail:max(240px,34%); --rail-inset:12px; --rail-end:12px; }
+  .app .fileDeck>.filesLayout.split { grid-template-columns:var(--rail) minmax(0,1fr); }
+}
+.app[data-design=mosaic] .fileDeck { --rail-inset:10px; --rail-end:10px; }
+.app .fileDeck>.fileTabs {
+  box-sizing:border-box;
+  width:calc(var(--rail) - var(--rail-inset) - var(--rail-end));
+  margin-inline-start:var(--rail-inset);
+  max-width:100%;
+  flex:none;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  padding:4px;
+  border:1px solid var(--line);
+  background:color-mix(in srgb,var(--panel,#10141c) 80%,transparent);
+  border-radius:999px;
+  overflow:hidden;
+  isolation:isolate;
+}
+.fileDeck>.fileTabs::before{
+  content:"";
+  grid-area:1/1;
+  background:color-mix(in srgb,var(--accent) 17%,#121825);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);
+  border-radius:inherit;
+  pointer-events:none;
+  transition:transform .34s cubic-bezier(.22,.75,.22,1);
+}
+.fileDeck[data-side=right]>.fileTabs::before {transform:translateX(100%)}
+.app .fileDeck>.fileTabs button {
+  position:relative;
+  grid-area:1/1;
+  min-width:0;
+  border-radius:inherit;
+  border:0;
+  padding:6px 3px;
+  font-size:clamp(11px, .8rem, 14px);
+  letter-spacing:-.02em;
+  line-height:1.25;
+  min-height:36px;
+  background:transparent;
+  color:var(--muted);
+  box-shadow:none;
+  outline-offset:-2px;
+  white-space:nowrap;
+}
+.app .fileDeck>.fileTabs button+button {grid-column:2}
+.app .fileDeck>.fileTabs button:is(:hover,.selected) {color:white}
+@media(max-width:740px){
+  .app .workspace .fileDeck { --rail:100%; --rail-inset:0px; --rail-end:0px; }
+  .app:is([data-design=mosaic],[data-design=studio]) .fileDeck .filesLayout>aside {padding:0;background:transparent}
+}
 .app:not(.still) .fileDeck>.filesLayout{animation:deckSlide .36s cubic-bezier(.18,.7,.2,1) both}
 .fileDeck[data-side=right]{--from:11px}
 .fileDeck[data-side=left]{--from:-11px}
@@ -51,7 +109,7 @@
 .archiveDialog[open]{animation:authFade .25s ease}
 .archiveDialog::backdrop{background:#010610b8}
 .askBody{max-height:44vh;overflow:auto;margin:15px 0 20px;overflow-wrap:anywhere}
-@media(max-width:620px){.fileDeck{gap:8px}.app .fileDeck>.fileTabs button{font-size:.75rem}.pcTools .actions{gap:6px}.pcTools .pcLine{font-size:.82rem}.pcHeading{gap:7px}}
+@media(max-width:620px){.fileDeck{gap:8px}.pcTools .actions{gap:6px}.pcTools .pcLine{font-size:.82rem}.pcHeading{gap:7px}}
 @media(prefers-reduced-motion:reduce){.app .fileDeck .filesLayout,.checking,.archiveDialog[open]{animation:none!important}.fileDeck>.fileTabs:before{transition:none}}
 .restorePlan{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;flex-shrink:0}
 .restorePlan button{justify-content:flex-start;overflow-wrap:anywhere;flex-shrink:0;white-space:normal}

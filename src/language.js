@@ -482,6 +482,8 @@ Object.assign(english,{
   "После включения Windows исключит окно из поддерживаемых записей. Если защита недоступна, останутся маски.": "Windows will exclude this window from supported recordings. Masking remains active if protection fails.",
   "Маски видны и вам. Буфер обмена и системные диалоги не защищены.": "You will see the masks too. Clipboard and system dialogs are outside the app."
 });
+english["Исправлены ширина и скругления переключателя в файлах. Обновлены проверка обновлений и работа с хранилищами."]="Fixed file tabs, including width and rounded corners. Improved update checks and storage handling.";
+english["Архив создан, но запись в журнал не сохранилась"]="Archive created, but the history entry could not be saved.";
 export function translate(text) {
   return document.documentElement.lang === "en"
     ? (english[text] ?? text)

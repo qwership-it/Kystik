@@ -1,6 +1,6 @@
-const version="v2.5.0";
+const version="v2.5.1";
 const githubReleases="https://github.com/qwership-it/Kystik/releases";
-const installedNotes="Резервирование, перенос программ, выбор диска для файлов и фото, версии и проверка обновлений.";
+const installedNotes="Исправлены ширина и скругления переключателя в файлах. Обновлены проверка обновлений и работа с хранилищами.";
 const updateLabels={checking:"Проверяю обновления…",current:"Установлена последняя версия",ahead:"Локальная сборка новее опубликованной",private:"Релиз закрыт или ещё не опубликован",unavailable:"Ошибка проверки. Проверьте сеть и повторите.",client:"Для установки нужен GitHub CLI",ready:"Доступно обновление",installed:"Перезапустите Kystik"};
 let updateState="";
 function updateStatus(key){
@@ -50,10 +50,10 @@ function UpdateNotice({prefs,config,notify}){
         const release=await response.json();
         if(!active)return;
         if(!Number.isInteger(release?.number))throw Error();
-        if(release.number>20500 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
+        if(release.number>20501 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
           updateStatus("ready");setOffer(release);
           open();
-        }else {setOffer(null);updateStatus(release.number===20500?"current":"ahead")}
+        }else {setOffer(null);updateStatus(release.number===20501?"current":"ahead")}
       }catch{if(!active)return;updateStatus("unavailable");if(manual.current)notify(translate("Не удалось проверить обновления"))}
       finally{checking.current=false;manual.current=false}
     }

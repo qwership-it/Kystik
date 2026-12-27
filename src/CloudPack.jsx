@@ -39,7 +39,7 @@ async function exportPack(files,password,name,signal,progress){
   }finally{worker?.terminate()}
 }
 
-function CloudPack({current,save,run,notify,location}){
+function CloudPack({current,save,run,busy,location}){
   const [files,choose]=state([]),[status,message]=state(""),[percent,update]=state(null);
   const task=ref(),picker=ref(),folder=ref();
   const total=files.reduce((sum,file)=>sum+file.size,0);
@@ -48,20 +48,30 @@ function CloudPack({current,save,run,notify,location}){
   effect(()=>()=>task.current?.abort(),[]);
   async function submit(event){
     event.preventDefault();
-    if(task.current||!files.length||tooLarge)return;
+    if(busy||task.current||!files.length||tooLarge)return;
     const form=event.currentTarget;
     const password=form.archivePassword.value;
     if(password!==form.repeatPassword.value){message(translate("Пароли не совпадают"));return}
-    const job=task.current=new AbortController();
-    message("");update(0);
-    const name="Kystik-"+new Date().toISOString().slice(0,10)+"-"+crypto.randomUUID().slice(0,8)+".zip";
-    try{
-      const archive=await exportPack(files,password,name,job.signal,n=>update(Math.min(99,Math.floor(100*n/Math.max(1,total)))));
-      if(!job.signal.aborted&&current.current)await run(async()=>{const latest=current.current;await save(archiveLog(latest.data,{kind:"ZIP",place:location+" · "+archive.name,size:archive.size,digest:archive.digest,result:"Записано без проверки",items:files.map(f=>({title:f.webkitRelativePath||f.name,size:f.size}))}),undefined,latest)});
-      form.reset();choose([]);message(translate("Архив создан"));
-    }catch(error){
-      message(translate(job.signal.aborted||error.name==="AbortError"?"Отменено":"Не удалось записать ZIP. Проверьте имя и свободное место."));
-    }finally{task.current=null;update(null)}
+    await run(async()=>{
+      const job=task.current=new AbortController();
+      message("");update(0);
+      const name="Kystik-"+new Date().toISOString().slice(0,10)+"-"+crypto.randomUUID().slice(0,8)+".zip";
+      try{
+        const archive=await exportPack(files,password,name,job.signal,n=>update(Math.min(99,Math.floor(100*n/Math.max(1,total)))));
+        if(job.signal.aborted||!current.current)return;
+        form.reset();choose([]);
+        const latest=current.current;
+        try{
+          await save(archiveLog(latest.data,{
+            kind:"ZIP",place:location+" · "+archive.name,size:archive.size,digest:archive.digest,
+            result:"Записано без проверки",items:files.map(f=>({title:f.webkitRelativePath||f.name,size:f.size}))
+          }),undefined,latest);
+          message(translate("Архив создан"));
+        }catch{message(translate("Архив создан, но запись в журнал не сохранилась"))}
+      }catch(error){
+        message(translate(job.signal.aborted||error.name==="AbortError"?"Отменено":"Не удалось записать ZIP. Проверьте имя и свободное место."));
+      }finally{task.current=null;update(null)}
+    });
   }
   return <details className="cloudPack">
     <summary><LockKeyhole />{translate("Зашифрованный ZIP")}</summary>
@@ -74,7 +84,7 @@ function CloudPack({current,save,run,notify,location}){
       {tooLarge?<small>{files.length>1000?translate("До 1000 файлов за один раз"):translate("Лимит на этом устройстве")+" · "+limit+" MB"}</small>:!!files.length&&<>
         <Field name="archivePassword" type="password" autoComplete="new-password" label={translate("Пароль архива · от 6 символов")} disabled={percent!=null} minLength={6} required strength />
         <Field name="repeatPassword" type="password" autoComplete="new-password" label={translate("Повторите пароль")} disabled={percent!=null} required />
-        {percent==null?<button className="primary">{translate("Сохранить ZIP")}</button>:
+        {percent==null?<button className="primary" disabled={busy}>{translate("Сохранить ZIP")}</button>:
         <button type="button" onClick={()=>task.current?.abort()}><X/>{translate("Отмена")} · {percent}%</button>}
       </>}
       {status&&<small role="status">{status}</small>}

@@ -4,7 +4,10 @@ const driveName=(id,remote)=>translate(driveNames[id]||(remote?"Облако Kys
 const driveSlot=(session,id)=>"directory:"+(session.store.owner||"local")+":"+id;
 async function linkDrive(session,id){
   const folder=await window.showDirectoryPicker({id:"kystik-"+id,mode:"readwrite"});
-  const root=await folder.getDirectoryHandle("Kystik.vault",{create:true});
+  const root=folder.name==="Kystik.vault"?folder:await folder.getDirectoryHandle("Kystik.vault",{create:!session.data.driveIds?.[id]}).catch(e=>{
+    if(e.name==="NotFoundError")throw Error(translate("Выберите исходную папку этого хранилища"));
+    throw e;
+  });
   const slot=driveSlot(session,id);
   const marker=session.data.driveIds?.[id];
   const label=marker||uuid();

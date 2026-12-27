@@ -1,20 +1,5 @@
 .app .toolbar .accountBadge+.status{margin-inline:13px 10px}
 .app .toolbar .status{gap:9px}
-.app .workspace .filesLayout>aside .seg.fileTabs{
- grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px;
- padding:4px;gap:4px;min-height:50px;overflow:hidden;
-}
-.app .workspace .filesLayout .seg.fileTabs button{
- border-radius:20px;min-height:40px;padding:4px 5px;
- line-height:1.2;font-size:clamp(.72rem,5.1cqi,.86rem);border:0;
-}
-.app .workspace .filesLayout .seg.fileTabs button.selected{
- background:color-mix(in srgb,var(--accent) 15%,#101620);
- box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent);
-}
-.app .workspace .filesLayout .fileTabs button span{white-space:normal;overflow-wrap:anywhere}
-.app .workspace .filesLayout .fileTabs .sourceFull{display:none}
-.app .workspace .filesLayout .fileTabs .sourceShort{display:block}
 .app .num{display:flex;align-items:center;justify-content:center;min-width:64px;font-size:.81rem;color:#c4cfe0;gap:1px}
 .app .stepper .num input{width:5ch;padding:5px 0;text-align:center;min-height:0;border:0;border-radius:6px;color:white;background:transparent;font:inherit;font-variant-numeric:tabular-nums}
 .app .stepper:focus-within{border-color:var(--accent)}
@@ -62,7 +47,7 @@
  .app:not(.still):not([data-lite]) .scenery:is(.forest,.blossom,.sand,.sunset,.glacier,.nebula,.ocean,.lotus,.pearl) .stage>canvas:first-child{animation:gentlePan calc(28s / var(--speed)) ease-in-out infinite alternate}
 
 }
-@media(max-width:480px){.app .deviceList .hubRow>svg{display:none}.app .workspace .filesLayout>aside .seg.fileTabs{min-height:46px}.app .deviceList .hubRow button{padding:8px;font-size:.8rem}}
+@media(max-width:480px){.app .deviceList .hubRow>svg{display:none}.app .deviceList .hubRow button{padding:8px;font-size:.8rem}}
 .app .transfer .actions button{width:auto;flex:1;margin:0;padding:10px 12px}
 .app .transfer .actions small{flex:1 0 100%;order:3}
 .pendingFiles{display:grid;gap:8px;max-height:min(20vh,170px);overflow:auto;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
