@@ -1,6 +1,6 @@
-const version="v2.3.1";
+const version="v2.4.0";
 const githubReleases="https://github.com/qwership-it/Kystik/releases";
-const installedNotes="Kystik 2.3.1 · Локальная сборка\n\n• Плитки можно двигать во время удержания. Полоса сбрасывается при отмене и потере фокуса.\n• Кнопки генератора выровнены. На узком экране действия переносятся на второй ряд.\n• В 12 темах появились новые эффекты движения, света и отражений.";
+const installedNotes="Kystik 2.4.0 · Локальная сборка\n\n• Быстрый вход после перезапуска на Windows и Android. Установите PIN в настройках входа.\n• Защита данных быстрого входа средствами устройства и сброс после пяти ошибок.\n• Отдельный поток для анимации фона и плавное перемещение окна.\n• Filen и создание ZIP с паролем для внешних хранилищ.";
 
 function UpdateNotice({prefs,config,notify}){
   const [offer,setOffer]=state(null);
@@ -28,7 +28,7 @@ function UpdateNotice({prefs,config,notify}){
         if(!response.ok)throw Error();
         const release=await response.json();
         if(!active)return;
-        if(release.number>20301 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
+        if(release.number>20400 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
           setOffer(release);
           open();
         }else if(manual.current)open();

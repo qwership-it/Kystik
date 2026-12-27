@@ -75,6 +75,38 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface public synchronized String deviceSeal(String mode,String text){
+            if(text==null||text.length()>65536)return null;
+            try{
+                String alias="Kystik.QuickUnlock.v1";
+                java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
+                store.load(null);
+                if(!store.containsAlias(alias)){
+                    if(!"seal".equals(mode))return null;
+                    javax.crypto.KeyGenerator gen=javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore");
+                    gen.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT|android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build());
+                    gen.generateKey();
+                }
+                java.security.Key key=store.getKey(alias,null);
+                javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                if("seal".equals(mode)){
+                    cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,key);
+                    byte[] encrypted=cipher.doFinal(text.getBytes("UTF-8"));
+                    byte[] iv=cipher.getIV();
+                    if(iv.length!=12)return null;
+                    return Base64.encodeToString(java.nio.ByteBuffer.allocate(12+encrypted.length).put(iv).put(encrypted).array(),Base64.NO_WRAP);
+                }
+                if("open".equals(mode)){
+                    byte[] bytes=Base64.decode(text,Base64.NO_WRAP);
+                    if(bytes.length<28)return null;
+                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE,key,new javax.crypto.spec.GCMParameterSpec(128,bytes,0,12));
+                    return new String(cipher.doFinal(bytes,12,bytes.length-12),"UTF-8");
+                }
+            }catch(Exception ignored){}
+            return null;
+        }
         private byte[] content;
         private int offset;
         private String fileName;

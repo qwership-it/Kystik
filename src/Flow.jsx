@@ -65,7 +65,8 @@ function useDevices(store,notify,logout){
     try{
      const active=await client.rpc("kystik_session_active");
      if(stopped)return;
-     if(active.data===false||active.status===401){logout();notify(translate("Сеанс завершён"));return}
+     if(active.data===false){logout();notify(translate("Сеанс завершён"));return}
+     if(active.error)return;
      if(!registered){
        const {error}=await client.rpc("kystik_register",{device_id:id,platform});
        if(error||stopped)return;

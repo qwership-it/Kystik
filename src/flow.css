@@ -60,7 +60,7 @@
  .app:not(.still) button:disabled .lucide-refresh-cw{animation:recheck .68s cubic-bezier(.24,.62,.48,1) infinite}
  .app:not(.still) :is(button,.toolbar .icon,.fileTabs button){transition:background-color .26s,color .24s,border-color .25s,box-shadow .3s,transform .28s cubic-bezier(.2,.7,.21,1)}
  .app:not(.still):not([data-lite]) .scenery:is(.forest,.blossom,.sand,.sunset,.glacier,.nebula,.ocean,.lotus,.pearl) .stage>canvas:first-child{animation:gentlePan calc(28s / var(--speed)) ease-in-out infinite alternate}
- .app[data-modal] .scenery .stage>canvas{animation-play-state:paused!important}
+
 }
 @media(max-width:480px){.app .deviceList .hubRow>svg{display:none}.app .workspace .filesLayout>aside .seg.fileTabs{min-height:46px}.app .deviceList .hubRow button{padding:8px;font-size:.8rem}}
 .app .transfer .actions button{width:auto;flex:1;margin:0;padding:10px 12px}
@@ -100,3 +100,17 @@
 .app .generator .lucide-refresh-cw{transition:transform .47s cubic-bezier(.15,.68,.22,1)}
 .app:not(.still) .launchSlot.receiving{animation:slotGlow .24s ease-out both}
 @keyframes slotGlow{from{outline-offset:0;outline-color:transparent}}
+.app .launchTiles:has(.picked) .launchTile{backdrop-filter:none}
+.app .launchTiles:has(.picked) .launchSlot{contain:layout style}
+.app .launchTile.picked{will-change:translate;transition:none}
+.app .launchTile.picked svg{filter:none}
+.app .launchTiles:has(.picked){cursor:grabbing}
+.cloudPack{margin-block:16px;max-width:520px;min-width:0}
+.cloudPack summary{display:flex;align-items:center;gap:9px;cursor:pointer;min-height:40px;font-weight:650;font-size:14px}
+.cloudPack summary:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 3px auto;transition:transform .28s}
+.cloudPack[open] summary:after{transform:rotate(225deg)}
+.cloudPack p{font-size:13px;line-height:1.55;margin:5px 0 15px}
+.cloudPack form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.cloudPack input[hidden]{display:none}
+.passwordScore{min-height:1.55rem;display:flow-root}
+.passwordScore .strength{line-height:1.1rem}

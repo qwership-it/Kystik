@@ -227,7 +227,20 @@ export async function cloudLogin(config, email, password, signup) {
         "Подтвердите почту по ссылке из письма, затем войдите и создайте хранилище.",
       ),
     );
-  const owner = auth.user.id;
+  return accountStore(client,config,auth.user.id);
+}
+export async function reconnect(config,owner,tokens){
+  const client=cloudClient(config);
+  const {data,error}=await client.auth.setSession(tokens);
+  if(error||data?.user?.id!==owner||!data?.session){
+    client.auth.stopAutoRefresh();
+    throw Object.assign(Error(translate("Не удалось восстановить сеанс")),{
+      expired:!error||[400,401,403].includes(error.status)
+    });
+  }
+  return accountStore(client,config,owner);
+}
+function accountStore(client,config,owner){
   const files = client.storage.from("noctis-private");
   const path = (id) => owner + "/" + id;
   const table = () => client.from("noctis_vaults");

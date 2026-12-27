@@ -109,7 +109,7 @@ partial class Kystik : Form {
     readonly WebView2 web = new WebView2();
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int message, int wParam, int lParam);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int id,ref int value,int size);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -203,7 +203,11 @@ partial class Kystik : Form {
             core.NavigationStarting+=(s,e)=>{e.Cancel=e.Uri!=Home;};
             core.FrameNavigationStarting+=(s,e)=>{e.Cancel=true;};
             core.NewWindowRequested+=(s,e)=>{e.Handled=true;if(e.IsUserInitiated && core.Source==Home)OpenLink(e.Uri);};
-            core.PermissionRequested+=(s,e)=>{e.State=CoreWebView2PermissionState.Deny;};
+            core.PermissionRequested+=(s,e)=>{
+                // Keep the system's normal permission prompt for a file the user chooses.
+                if(core.Source==Home && e.PermissionKind==CoreWebView2PermissionKind.FileReadWrite)return;
+                e.State=CoreWebView2PermissionState.Deny;
+            };
             core.DownloadStarting+=SaveDownload;
             core.WebMessageReceived+=Message;
             core.Navigate(Home);
@@ -218,11 +222,34 @@ partial class Kystik : Form {
         pendingToken=Guid.NewGuid().ToString("N");
         Reply(new {external=pendingAddress,token=pendingToken});
     }
+    // Only the embedded top-level page can use this bridge. Tie quick unlock to
+    // the Windows user and a purpose-specific DPAPI entropy value.
+    void DeviceSeal(string command) {
+        var parts=command.Split(new[]{':'},4);
+        Guid request;
+        if(parts.Length!=4||!Guid.TryParse(parts[1],out request)||parts[3].Length>65536)return;
+        var entropy=System.Text.Encoding.UTF8.GetBytes("Kystik/QuickUnlock/1");
+        string result=null;
+        try{
+            var scope=System.Security.Cryptography.DataProtectionScope.CurrentUser;
+            if(parts[2]=="seal"){
+                var bytes=System.Text.Encoding.UTF8.GetBytes(parts[3]);
+                try{result=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(bytes,entropy,scope));}
+                finally{Array.Clear(bytes,0,bytes.Length);}
+            }else if(parts[2]=="open"){
+                var bytes=System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(parts[3]),entropy,scope);
+                try{result=System.Text.Encoding.UTF8.GetString(bytes);}
+                finally{Array.Clear(bytes,0,bytes.Length);}
+            }
+        }catch(FormatException){}catch(System.Security.Cryptography.CryptographicException){}
+        Reply(new {deviceRequest=request.ToString(),result=result});
+    }
     void Message(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(e.Source!=Home || web.CoreWebView2.Source!=Home)return;
         var core=web.CoreWebView2;
         string command;
         try{command=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+        if(command!=null && command.StartsWith("quick:")){DeviceSeal(command);return;}
         if(command!=null && command.StartsWith("secret-copy:")){CopySecret(command);return;}
         if(command!=null && command.StartsWith("capacity:")){UpdateCapacity(command);return;}
         if(command!=null && System.Text.RegularExpressions.Regex.IsMatch(command,@"^accent:#[a-fA-F0-9]{6}$")){
@@ -246,7 +273,7 @@ partial class Kystik : Form {
             case "min": WindowState=FormWindowState.Minimized;break;
             case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
             case "close": Close();break;
-            case "drag": if(WindowState==FormWindowState.Normal){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}break;
+            case "drag": if(WindowState==FormWindowState.Normal){ReleaseCapture();PostMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}break;
             case "protect": if(!SetWindowDisplayAffinity(Handle,17))core.PostWebMessageAsString("Защита окна недоступна");break;
             case "unprotect": SetWindowDisplayAffinity(Handle,0);break;
             case "scripts": ShowScripts(null); break;

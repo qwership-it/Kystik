@@ -147,7 +147,7 @@
   animation: flare calc(5s / var(--speed)) ease-in-out infinite alternate;
 }
 @keyframes flare { to { opacity:.26; transform:scale(.975); } }
-.app[data-modal] .scenery :not(.stage), .app[data-modal] .scenery { animation-play-state:paused; }
+
 .app[data-modal] main { pointer-events:none; }
 .app[data-lite] :is(.auth,.dialog,.workspace,.backdrop,.profile,.tiles button,.homeSearch) {
   backdrop-filter:none !important;

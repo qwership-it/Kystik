@@ -333,6 +333,30 @@ Object.assign(english,{
   "Импорт": "Import",
   "Не удалось открыть ссылку": "Could not open link"
 });
+Object.assign(english,{
+  "Быстрый вход недоступен. Войдите заново.": "Quick unlock unavailable. Please sign in again.",
+  "Быстрый вход уже открыт в другом окне": "Quick unlock is already open in another window",
+  "Войдите заново": "Sign in again",
+  "Неверный PIN": "Incorrect PIN",
+  "Мастер-пароль изменился. Введите новый пароль.": "Your master password changed. Enter the new one.",
+  "PIN сохранён на устройстве": "PIN saved on this device",
+  "PIN установлен на этот сеанс": "PIN set for this session",
+  "PIN выключен": "PIN disabled",
+  "Не удалось восстановить сеанс": "Unable to restore the session",
+  "После простоя хранилище просит мастер-пароль или PIN. После пяти неверных PIN быстрый вход отключится.": "Unlock with your master password or PIN after inactivity. Five incorrect PINs disable quick unlock.",
+  "Зашифрованный ZIP": "Encrypted ZIP",
+  "Сохраните ZIP в папку синхронизации облака или на внешний диск. Имена файлов видны. Для распаковки нужен пароль и 7-Zip.": "Save to a synced cloud folder or an external drive. Filenames remain visible. Use your password and 7-Zip to extract files.",
+  "Выбрать файлы": "Choose files",
+  "Пароли не совпадают": "Passwords do not match",
+  "Архив создан": "Archive created",
+  "Отменено": "Cancelled",
+  "Не удалось записать ZIP. Проверьте имя и свободное место.": "Could not write ZIP. Check the name and free space.",
+  "До 1000 файлов за один раз": "Up to 1,000 files at a time",
+  "Лимит на этом устройстве": "Limit on this device",
+  "Пароль архива · от 12 символов": "Archive password · at least 12 characters",
+  "Повторите пароль": "Confirm password",
+  "Сохранить ZIP": "Save ZIP"
+});
 export function translate(text) {
   return document.documentElement.lang === "en"
     ? (english[text] ?? text)

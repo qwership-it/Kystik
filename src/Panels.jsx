@@ -70,31 +70,12 @@ const designs = [
 ];
 
 const thumbnails = new Map();
-const previewQueue = new Set();
-function paintNext() {
-  const end = performance.now() + 5;
-  for (const draw of previewQueue) {
-    previewQueue.delete(draw);
-    draw();
-    if (performance.now() >= end) break;
-  }
-  if (previewQueue.size) requestAnimationFrame(paintNext);
-}
 function ThemePreview({ scene, animate, speed }) {
   const canvas = ref();
   effect(() => {
     const target = canvas.current;
+    let cancel;
     const paint = () => {
-      if (!thumbnails.has(scene)) {
-        const image = document.createElement("canvas");
-        sky(image, scene, .16);
-        if (isPlanet(scene)) {
-          const globe = document.createElement("canvas");
-          planetRenderer(globe, scene, 110)(0);
-          image.getContext("2d").drawImage(globe, 1219, 506, 722, 722);
-        }
-        thumbnails.set(scene, image);
-      }
       const cached = thumbnails.get(scene);
       target.width = cached.width;
       target.height = cached.height;
@@ -104,11 +85,13 @@ function ThemePreview({ scene, animate, speed }) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      if (!previewQueue.size) requestAnimationFrame(paintNext);
-      previewQueue.add(paint);
+      cancel=paintSky(scene,.16,false,image=>{
+        thumbnails.set(scene,image);
+        paint();
+      });
     }, { root: target.closest(".options"), rootMargin: "60px" });
     observer.observe(target);
-    return () => { observer.disconnect(); previewQueue.delete(paint); };
+    return () => { observer.disconnect(); cancel?.(); };
   }, [scene]);
   effect(() => {
     if (!animate || !isPlanet(scene)) return;
@@ -206,6 +189,7 @@ function Settings({
   setPrefs,
   pin,
   setPin,
+  busy,
   notify,
   run,
   tab,
@@ -432,7 +416,7 @@ function Settings({
             </div>
             <p>
               {translate(
-                "После простоя хранилище просит мастер-пароль или PIN. После пяти неверных PIN потребуется мастер-пароль.",
+                "После простоя хранилище просит мастер-пароль или PIN. После пяти неверных PIN быстрый вход отключится.",
               )}
             </p>
             {session ? (
@@ -441,13 +425,16 @@ function Settings({
                   e.preventDefault();
                   const form = e.target;
                   const code = form.pin.value;
+                  const master=form.confirmMaster.value;
                   form.reset();
                   run(async () => {
-                    setPin(await vault.wrap(code, session.raw));
-                    notify(translate("PIN установлен на этот сеанс"));
+                    await vault.unlock(master,session.row.box);
+                    await setPin(await vault.wrap(code, session.raw));
+                    notify(translate(quick.supported?"PIN сохранён на устройстве":"PIN установлен на этот сеанс"));
                   });
                 }}
               >
+                <Field name="confirmMaster" label={translate("Мастер-пароль")} type="password" autoComplete="off" required />
                 <Field
                   label={translate("PIN из 4 или 6 цифр")}
                   name="pin"
@@ -456,16 +443,14 @@ function Settings({
                   type="password"
                   required
                 />
-                <button className="primary">
+                <button className="primary" disabled={busy}>
                   {pin ? translate("Сменить PIN") : translate("Установить PIN")}
                 </button>
                 {pin && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setPin("");
-                      notify(translate("PIN выключен"));
-                    }}
+                    disabled={busy}
+                    onClick={()=>run(async()=>{await setPin(null);notify(translate("PIN выключен"))})}
                   >
                     {translate("Отключить PIN")}
                   </button>
@@ -727,6 +712,7 @@ function ScriptList({prefs,mask}){
 }
 const storagePresets = [
   { id: "mega", title: "MEGA", url: "https://mega.nz/" },
+  { id: "filen", title: "Filen", url: "https://filen.io/" },
   { id: "mediafire", title: "MediaFire", url: "https://www.mediafire.com/" },
   { id: "drive", title: "Google Drive", url: "https://drive.google.com/" },
   { id: "dropbox", title: "Dropbox", url: "https://www.dropbox.com/" },
@@ -1010,6 +996,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
               </button>
             </div>
 
+            {!prefs.stream && <CloudPack />}
             {selected ? <div className="externalEntry">
               <strong>{selected.title}</strong>
               <div className="actions">

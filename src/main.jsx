@@ -44,13 +44,14 @@ import {
   Pencil,
   Languages, Library, CloudUpload, FileCode2, Play, Shield, FileDown, ClipboardCheck,
 } from "lucide-react";
-import { sky } from "./sky";
+import { paintSky } from "./paint-sky";
 import { DeleteAction, ShortcutSetting } from "./DeleteAction";
 import { Choice } from "./Choice";
 import { ringField } from "./Rings";
 import { LiveScene } from "./Motion";
 import { planetRenderer, isPlanet } from "./planet";
 import * as vault from "./vault";
+import * as quick from "./quick";
 import "@fontsource-variable/manrope/index.css";
 import "@fontsource/oswald/latin-700.css";
 import "./style.css";
@@ -241,7 +242,7 @@ function PasswordField({ label, allowReveal, strength, ...props }) {
           </button>
         )}
       </span>
-      {strength && allowReveal && <Strength value={typed}/>}
+      {strength && allowReveal && <div className="passwordScore"><Strength value={typed}/></div>}
     </div>
   );
 }
@@ -318,7 +319,13 @@ function App() {
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
   React.useLayoutEffect(() => {
-    sky(canvas.current, prefs.scene, prefs.lightweight ? .63 : 1,prefs.motion);
+    const node=canvas.current;
+    return paintSky(prefs.scene,prefs.lightweight ? .63 : 1,prefs.motion,image=>{
+      node.width=image.width;
+      node.height=image.height;
+      node.getContext("2d").drawImage(image,0,0);
+      image.close?.();
+    });
   }, [prefs.scene, prefs.lightweight,prefs.motion]);
   const [wall, setWall] = state("");
   effect(() => {
@@ -351,7 +358,24 @@ function App() {
     current.current = next;
     setSession(next);
   }
-  function logout() {
+  const [restoring,setRestoring]=state(()=>quick.pending());
+  effect(()=>{
+    if(!restoring)return;
+    const token=epoch.current;
+    quick.restore().then(record=>{
+      if(!record||token!==epoch.current)return;
+      setRemote(record.remote);
+      setPin(record.pin);
+      setAttempts(record.attempts);
+      setLocked({store:record.remote?null:vault.local,row:{box:record.box},resume:record.remote});
+    }).catch(error=>notify(error.message)).finally(()=>setRestoring(false));
+  },[]);
+  function logout(explicit=false) {
+    if(explicit===true && locked?.resume && !locked.store && quick.pending()){
+      // Revoke this remembered cloud session if reachable. Always clear locally.
+      try{vault.reconnect(config,...quick.credentials()).then(store=>store.close()).catch(()=>{})}catch{}
+    }
+    quick.clear();
     native("clearScripts");
     epoch.current++;
     current.current?.store.close?.();
@@ -385,42 +409,68 @@ function App() {
     const byPin = !!pin && !useMaster;
     const token = epoch.current;
     await run(async () => {
-      const row = await locked.store.read();
-      if (epoch.current !== token) return;
-      if (!row) {
-        if (locked.store.client) {
-          const status = await locked.store.client.rpc("kystik_session_active");
-          if (status.data === false && token === epoch.current) logout();
+      let store=locked.store;
+      // Use the latest master wrapper if another device rotated it while locked.
+      const currentRow=!byPin && store ? await store.read() : null;
+      if(epoch.current!==token)return;
+      // Charge an attempt before trying the PIN. Closing the window cannot reset it.
+      if(byPin)await quick.count(attempts+1);
+      let keys;
+      try{
+        keys=await vault.unlock(code,byPin?pin:(currentRow||locked.row).box);
+      }catch(error){
+        if(!byPin)throw error;
+        if(attempts>=4){
+          quick.clear();setPin(null);setUseMaster(true);
+          if(!store){logout();notify(translate("Войдите заново"));return}
+          notify(translate("Введите мастер-пароль"));
+        }else{
+          setAttempts(attempts+1);notify(translate("Неверный PIN"));
+        }
+        return;
+      }
+      if(epoch.current!==token)return;
+      await quick.count(0);setAttempts(0);
+      if(!store){
+        try{
+          store=await vault.reconnect(config,...quick.credentials());
+          if(epoch.current!==token){store.close();return}
+          const status=await store.client.rpc("kystik_session_active");
+          if(epoch.current!==token){store.close();return}
+          if(status.data===false){store.close();logout();notify(translate("Сеанс завершён"));return}
+          await quick.attach(store,notify);
+          if(status.data!==true){
+            store.client.auth.stopAutoRefresh();
+            throw Error(translate("Хранилище недоступно"));
+          }
+          if(epoch.current!==token){store.close();return}
+          setLocked({...locked,store,resume:false});
+        }catch(error){
+          if(error.expired){logout();notify(translate("Сеанс завершён"));return}
+          throw error;
+        }
+      }
+      const row=currentRow||await store.read();
+      if(epoch.current!==token)return;
+      if(!row){
+        if(store.client){
+          const status=await store.client.rpc("kystik_session_active");
+          if(status.data===false&&token===epoch.current){logout();notify(translate("Сеанс завершён"));return}
         }
         throw Error(translate("Хранилище недоступно"));
       }
-
-      if (byPin && (row.box.wrapped !== locked.row.box.wrapped || row.box.salt !== locked.row.box.salt)) {
-        setPin(null);
-        setUseMaster(true);
-        notify(translate("Мастер-пароль изменился. Введите новый пароль."));
-        return;
-      }
-
-      let keys;
-      try {
-        keys = await vault.unlock(code, byPin ? pin : row.box);
-      } catch (error) {
-        if (!byPin) throw error;
-        if (attempts >= 4) {
-          setPin(null);
-          setUseMaster(true);
-          notify(translate("Введите мастер-пароль"));
-        } else {
-          setAttempts(attempts + 1);
-          notify(translate("Неверный PIN"));
+      if(row.box.wrapped!==locked.row.box.wrapped||row.box.salt!==locked.row.box.salt){
+        quick.clear();setPin(null);setUseMaster(true);
+        if(!currentRow){
+          setLocked({store,row});
+          notify(translate("Мастер-пароль изменился. Введите новый пароль."));
+          return;
         }
-        return;
       }
       const data = await vault.open(keys.key, row.box.cipher);
       if (epoch.current !== token) return;
       activity.current = Date.now();
-      assign({ store: locked.store, row, ...keys, data });
+      assign({ store, row, ...keys, data });
       setLocked(null);
       setUseMaster(false);
       setAttempts(0);
@@ -448,6 +498,7 @@ function App() {
     const old = current.current;
     if (!old || old !== expected) throw Error(translate("Сеанс заблокирован"));
     const next = await vault.commit(old, data, wrapper);
+    if(wrapper){quick.clear();setPin(null);setAttempts(0)}
     if (current.current === old) assign(next);
     setOnline(true);
     return next;
@@ -461,8 +512,9 @@ function App() {
       if (row.revision !== old.row.revision) {
         if (old.row.box.wrapped !== row.box.wrapped || old.row.box.salt !== row.box.salt) {
           if (current.current === old) {
-            setPin(null);
+            quick.clear();setPin(null);
             lock();
+            setLocked({store:old.store,row});
           }
           return;
         }
@@ -693,10 +745,10 @@ function App() {
       }}
     >
       <div className={"scenery " + prefs.scene}>
-        <div className="stage" key={prefs.scene}>
+        <div className="stage">
           <canvas ref={canvas} />
           <LiveScene scene={prefs.scene} motion={prefs.motion} speed={prefs.speed}
-            lightweight={prefs.lightweight} paused={!!modal || (page==="library"&&collectionTab==="photos") || busy} />
+            lightweight={prefs.lightweight} paused={false} />
         </div>
         {prefs.scene === "photo" && wall && <img src={wall} alt="" />}
         {prefs.scene === "aurora" && <div className="borealis" />}
@@ -827,7 +879,7 @@ function App() {
         </div>
       </header>
       <main>
-        {locked ? (
+        {restoring ? <LockKeyhole className="restoring" size={38}/> : locked ? (
           <form className="auth" onSubmit={unlockVault}>
             <LockKeyhole size={38} />
             <h2>{translate("Заблокировано")}</h2>
@@ -847,7 +899,7 @@ function App() {
                 {translate(useMaster ? "Ввести PIN" : "Ввести мастер-пароль")}
               </button>
             )}
-            <button type="button" className="quiet" disabled={busy} onClick={logout}>
+            <button type="button" className="quiet" disabled={busy} onClick={()=>logout(true)}>
               {translate("Выйти из аккаунта")}
             </button>
           </form>
@@ -1095,8 +1147,11 @@ function App() {
                 setPrefs={setPrefs}
                 change={change}
                 pin={pin}
-                setPin={(next) => {
-                  if (current.current === session) setPin(next);
+                setPin={async(next) => {
+                  if(current.current!==session)throw Error(translate("Сеанс заблокирован"));
+                  if(next)await quick.enable(session,next,notify);else quick.clear();
+                  if(current.current!==session){quick.clear();return}
+                  setPin(next);setAttempts(0);
                 }}
                 logout={logout}
               />
