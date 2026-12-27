@@ -107,6 +107,7 @@ partial class Kystik : Form {
     const string Origin = "https://kystik.local/";
     const string Home = Origin + "index.html";
     readonly WebView2 web = new WebView2();
+    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr h,out uint affinity);
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int message, IntPtr wParam, IntPtr lParam);
@@ -249,6 +250,7 @@ partial class Kystik : Form {
         var core=web.CoreWebView2;
         string command;
         try{command=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+        if(command!=null && command.StartsWith("pc:")){PcRequest(command);return;}
         if(command!=null && command.StartsWith("quick:")){DeviceSeal(command);return;}
         if(command!=null && command.StartsWith("secret-copy:")){CopySecret(command);return;}
         if(command!=null && command.StartsWith("capacity:")){UpdateCapacity(command);return;}
@@ -274,7 +276,12 @@ partial class Kystik : Form {
             case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;break;
             case "close": Close();break;
             case "drag": if(WindowState==FormWindowState.Normal){ReleaseCapture();PostMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}break;
-            case "protect": if(!SetWindowDisplayAffinity(Handle,17))core.PostWebMessageAsString("Защита окна недоступна");break;
+            case "protect":
+                uint value;
+                var ok=SetWindowDisplayAffinity(Handle,17)&&GetWindowDisplayAffinity(Handle,out value)&&value==17;
+                Reply(new {captureGuard=ok});
+                if(!ok)core.PostWebMessageAsString("Защита окна недоступна");
+                break;
             case "unprotect": SetWindowDisplayAffinity(Handle,0);break;
             case "scripts": ShowScripts(null); break;
             case "clearScripts": scripts.Clear(); break;

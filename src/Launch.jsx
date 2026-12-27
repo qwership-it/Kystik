@@ -126,13 +126,14 @@ function Utilities(props) {
   const [tab, select] = useSetting("utility","password");
   const tabs=[["password","Пароли",KeyRound],["qr","QR-код",QrCode]];
   if (desktop) tabs.push(["scripts","Команды",SquareTerminal]);
+  tabs.push(["backup","Архив",History],["computer","Переезд",Monitor],["inspect","Проверка",ShieldCheck]);
   const active=tabs.some(([id])=>id===tab)?tab:"password";
   return <>
     <nav className="subNav">
-      {tabs.map(([id,label,Symbol])=><button key={id} aria-pressed={id===active} onClick={()=>select(id)}><Symbol/>{translate(label)}</button>)}
+      {tabs.map(([id,label,Symbol])=><button key={id} aria-pressed={id===active} disabled={props.busy} onClick={()=>select(id)}><Symbol/>{translate(label)}</button>)}
     </nav>
     {active==="scripts" ? <ScriptList {...props}/> : props.prefs.stream ? <p>{translate("Редактор скрыт в режиме стрима.")}</p>
-      : active==="qr" ? <QrMaker {...props}/> : <Generator {...props}/>}
+      : ["backup","computer","inspect"].includes(active)?<ComputerTools key={active} panel={active} {...props}/> : active==="qr" ? <QrMaker {...props}/> : <Generator {...props}/>}
   </>;
 }
 
@@ -201,8 +202,8 @@ function Generator({notify,run,save,data,busy,prefs}) {
     </form> : <>
     <div className="setting">{translate("Длина")}
       <div className="stepper">
-        <button aria-label="−" disabled={options.length<=8} onClick={()=>update("length",options.length-1)}><Minus/></button>
-        <NumberBox value={options.length} min={8} max={128} label={translate("Длина")} commit={n=>update("length",n)}/>
+        <button aria-label="−" disabled={options.length<=6} onClick={()=>update("length",options.length-1)}><Minus/></button>
+        <NumberBox value={options.length} min={6} max={128} label={translate("Длина")} commit={n=>update("length",n)}/>
         <button aria-label="+" disabled={options.length>=128} onClick={()=>update("length",options.length+1)}><Plus/></button>
       </div>
     </div>

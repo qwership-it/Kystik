@@ -1,6 +1,26 @@
-const version="v2.4.0";
+const version="v2.5.0";
 const githubReleases="https://github.com/qwership-it/Kystik/releases";
-const installedNotes="Kystik 2.4.0 · Локальная сборка\n\n• Быстрый вход после перезапуска на Windows и Android. Установите PIN в настройках входа.\n• Защита данных быстрого входа средствами устройства и сброс после пяти ошибок.\n• Отдельный поток для анимации фона и плавное перемещение окна.\n• Filen и создание ZIP с паролем для внешних хранилищ.";
+const installedNotes="Резервирование, перенос программ, выбор диска для файлов и фото, версии и проверка обновлений.";
+const updateLabels={checking:"Проверяю обновления…",current:"Установлена последняя версия",ahead:"Локальная сборка новее опубликованной",private:"Релиз закрыт или ещё не опубликован",unavailable:"Ошибка проверки. Проверьте сеть и повторите.",client:"Для установки нужен GitHub CLI",ready:"Доступно обновление",installed:"Перезапустите Kystik"};
+let updateState="";
+function updateStatus(key){
+  updateState=key;
+  window.dispatchEvent(new Event("kystik-update-state"));
+}
+function UpdateCheck(){
+  const [status,set]=state(updateState);
+  effect(()=>{
+    const update=()=>set(updateState);
+    window.addEventListener("kystik-update-state",update);
+    return ()=>window.removeEventListener("kystik-update-state",update)
+  },[]);
+  return <div className="checkPanel">
+    <button disabled={status==="checking"} onClick={()=>window.dispatchEvent(new Event("kystik-check"))}>
+      <RefreshCw className={status==="checking"?"checking":""}/>{translate(status==="checking"?updateLabels.checking:"Проверить обновления")}
+    </button>
+    {status&&status!=="checking"&&<small key={status} role="status">{translate(updateLabels[status]||updateLabels.unavailable)}</small>}
+  </div>
+}
 
 function UpdateNotice({prefs,config,notify}){
   const [offer,setOffer]=state(null);
@@ -21,18 +41,20 @@ function UpdateNotice({prefs,config,notify}){
     async function check(){
       if(checking.current || downloading.current || installed)return;
       checking.current=true;
+      if(manual.current)updateStatus("checking");
       if(desktop){native("update-check");return}
       try {
-        const response=await fetch(config.url+"/rest/v1/rpc/kystik_changelog",{method:"POST",
+        const response=await fetch(config.url+"/rest/v1/rpc/kystik_changelog",{method:"POST",signal:AbortSignal.timeout(16000),
           headers:{apikey:config.anon,"Content-Type":"application/json"},body:"{}"});
         if(!response.ok)throw Error();
         const release=await response.json();
         if(!active)return;
-        if(release.number>20400 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
-          setOffer(release);
+        if(!Number.isInteger(release?.number))throw Error();
+        if(release.number>20500 && /^v\d+\.\d+\.\d+$/.test(release.tag)){
+          updateStatus("ready");setOffer(release);
           open();
-        }else if(manual.current)open();
-      }catch{if(manual.current)notify(translate("Не удалось проверить обновления"))}
+        }else {setOffer(null);updateStatus(release.number===20500?"current":"ahead")}
+      }catch{if(!active)return;updateStatus("unavailable");if(manual.current)notify(translate("Не удалось проверить обновления"))}
       finally{checking.current=false;manual.current=false}
     }
     function receive(event){
@@ -42,6 +64,7 @@ function UpdateNotice({prefs,config,notify}){
       checking.current=false;
       downloading.current=false;
       setPending(false);
+      updateStatus(result.startsWith("v")?"ready":result);
       if(result==="installed"){
         setInstalled(true);
         notify(translate("Обновление готово. Перезапустите Kystik."));
@@ -49,18 +72,19 @@ function UpdateNotice({prefs,config,notify}){
         setOffer({tag:result,notes:event.data.notes});
         open();
       }else if(requested){
-        if(result==="current")open();
-        else notify(translate("Войдите в GitHub CLI для обновления"));
+        if(result==="current"||result==="ahead")setOffer(null);
+        notify(translate(updateLabels[result]||updateLabels.unavailable));
       }
       manual.current=false;
     }
-    function manualCheck(){if(installed)return open();manual.current=true;check()}
+    function manualCheck(){if(installed)return open();manual.current=true;updateStatus("checking");check()}
     desktop?.addEventListener("message",receive);
     window.addEventListener("kystik-check",manualCheck);
     if(prefs.autoUpdate)check();
     const timer=prefs.autoUpdate?setInterval(check,6*3600000):null;
     return ()=>{
-      active=false;
+      active=false;checking.current=false;manual.current=false;
+      if(updateState==="checking")updateStatus("");
       clearInterval(timer);
       desktop?.removeEventListener("message",receive);
       window.removeEventListener("kystik-check",manualCheck);
@@ -76,7 +100,7 @@ function UpdateNotice({prefs,config,notify}){
         <Icon icon={X} title={translate("Закрыть панель")} action={()=>panel.current.close()}/>
       </div>
       <h3>{translate(offer?"Доступно обновление":"Что нового")}</h3>
-      <div className="releaseNotes">{offer ? offer.notes || translate("Журнал изменений доступен на GitHub") : installedNotes}</div>
+      <div className="releaseNotes">{offer ? offer.notes || translate("Журнал изменений доступен на GitHub") : translate(installedNotes)}</div>
       <div className="actions">
         {offer&&<a href={githubReleases+"/tag/"+tag} target="_blank" rel="noreferrer">GitHub</a>}
         {installed ? <strong>{translate("Перезапустите Kystik")}</strong> : offer && <>

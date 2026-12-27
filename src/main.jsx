@@ -131,7 +131,7 @@ const defaults = {
   layout: "tiles",
   idle: 5,
   stream: false,
-  mode: "fields",
+  mode: desktop?"window":"fields",
   hideMail: true,
   hideTexts: true,
   hideNames: true,
@@ -272,6 +272,11 @@ function App() {
   const [collectionTab, setCollectionTab] = useSetting("collectionTab","library");
   const [stored, setPrefs] = useSetting("prefs", defaults);
   const prefs = { ...defaults, ...stored };
+  const [excluded,setExcluded]=state(false);
+  const blind=!!(desktop && prefs.mode==="window" && excluded);
+  const hide = prefs.stream&&!blind;
+  const forceMasks=!!desktop&&hide&&prefs.mode==="window";
+  const displayPrefs=forceMasks?{...prefs,hideNames:true,hideTexts:true,hideMail:true}:hide===prefs.stream?prefs:{...prefs,stream:hide};
   const config = configs;
   const [remember, setRemember] = useSetting("remember", false);
   const [remote, setRemote] = state(() => load("last", {}).remote ?? true);
@@ -589,7 +594,7 @@ function App() {
   effect(() => {
     const onKey = (e) => {
       if (document.querySelector("dialog[open]") && !(e.ctrlKey && e.code === "KeyL")) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && session && !prefs.stream && !modal && !busy) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && session && !hide && !modal && !busy) {
         e.preventDefault();
         setModal("search");
       }
@@ -610,15 +615,22 @@ function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
   effect(() => {
-    if (prefs.stream && modal === "search") setModal("");
-  }, [prefs.stream, modal]);
-  const hide = prefs.stream;
-  const mask = (kind, value) => (hide && prefs[kind] ? "••••••••" : value);
+    if (hide && modal === "search") setModal("");
+  }, [hide, modal]);
+
+  const mask = (kind, value) => (hide && displayPrefs[kind] ? "••••••••" : value);
   const protect =
-    hide &&
+    prefs.stream &&
     (prefs.mode === "window" ||
       (prefs.mode === "sensitive" && !!(modal || page !== "home" || !session)));
-  effect(() => { native(protect ? "protect" : "unprotect"); window.KystikAndroid?.protect(hide); }, [protect,hide]);
+  React.useLayoutEffect(()=>{
+    function result({data}){if(typeof data?.captureGuard==="boolean")setExcluded(protect&&data.captureGuard)}
+    desktop?.addEventListener("message",result);
+    if(!protect)setExcluded(false);
+    native(protect?"protect":"unprotect");
+    window.KystikAndroid?.protect(prefs.stream);
+    return ()=>desktop?.removeEventListener("message",result);
+  },[protect,prefs.stream]);
   async function enter(e) {
     e.preventDefault();
     const fields = Object.fromEntries(new FormData(e.target));
@@ -674,7 +686,7 @@ function App() {
   useDevices(session?.store||locked?.store||cloudAuth,notify,logout);
   useMouseNavigation(session,page,modal,setModal,go,busy);
   const [backup,setBackup]=state(window.kystikBackup||null);
-  effect(()=>{if(session&&backup&&!prefs.stream)setModal("profile")},[!!session,backup,prefs.stream]);
+  effect(()=>{if(session&&backup&&!hide)setModal("profile")},[!!session,backup,hide]);
   const [spinning,spin]=state(false);
   async function manualRefresh(){
     if(spinning||busy)return;
@@ -704,7 +716,7 @@ function App() {
     run,
     save,
     mask,
-    prefs,
+    prefs:displayPrefs,
     config,
     busy,
     go,
@@ -777,7 +789,7 @@ function App() {
           {session && !locked && (
             <>
               <button className="accountBadge" aria-label={translate("Профиль")} onClick={() => setModal("profile")}>
-                {!prefs.stream && data.avatar?.startsWith("data:image/jpeg;base64,")
+                {!hide && data.avatar?.startsWith("data:image/jpeg;base64,")
                   ? <img src={data.avatar} alt=""/> : <UserRound size={17}/>}
                 <span>{mask("hideNames",data.plan)}</span>
               </button>
@@ -804,17 +816,17 @@ function App() {
             </>
           )}
           <Icon
-            icon={hide ? ShieldCheck : ShieldOff}
-            active={hide}
+            icon={prefs.stream ? ShieldCheck : ShieldOff}
+            active={prefs.stream}
             title={
-              hide
+              prefs.stream
                 ? translate("Отключить режим стрима")
                 : translate("Включить режим стрима")
             }
             action={() => {
-              change("stream", !hide);
+              change("stream", !prefs.stream);
               notify(
-                hide
+                prefs.stream
                   ? translate("Маскировка отключена")
                   : translate("Режим стрима включён"),
               );
@@ -952,7 +964,7 @@ function App() {
                     }
                     name="email"
                     type={
-                      hide && prefs.hideMail
+                      hide && displayPrefs.hideMail
                         ? "password"
                         : remote || create
                           ? "email"
@@ -974,11 +986,11 @@ function App() {
                     name="account"
                     strength={create}
 
-                    minLength={create ? 12 : 1}
+                    minLength={create ? 6 : 1}
                     required
                     placeholder={
                       create
-                        ? translate("От 12 символов")
+                        ? translate("От 6 символов")
                         : translate("Введите пароль")
                     }
                   />
@@ -990,10 +1002,10 @@ function App() {
                     strength={create}
                     required
 
-                    minLength={create ? 12 : 1}
+                    minLength={create ? 6 : 1}
                     placeholder={
                       create
-                        ? translate("От 12 символов")
+                        ? translate("От 6 символов")
                         : translate("Введите пароль")
                     }
                   />
@@ -1142,7 +1154,7 @@ function App() {
               <Profile {...context} backup={backup} clearBackup={()=>setBackup(null)} logout={logout} />
             ) : (
               <Settings
-                {...context}
+                {...context} prefs={prefs} excluded={blind}
                 tab={modal}
                 setPrefs={setPrefs}
                 change={change}

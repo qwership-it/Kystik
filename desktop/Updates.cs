@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Reflection;
-[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
 
 sealed class TrayRenderer : ToolStripProfessionalRenderer {
     public Color Accent = Color.FromArgb(152,200,255);
@@ -72,14 +72,21 @@ static class Updates {
         var folder=Path.Combine(Path.GetTempPath(),"Kystik-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try {
-            string tag=GitHub("release view --repo "+Repo+" --json tagName --jq .tagName",folder);
+            string tag;
+            try{tag=Kystik.PublicVersion(Repo,out notes);}
+            catch(System.Net.WebException ex){
+                var response=ex.Response as System.Net.HttpWebResponse;
+                if(response!=null && (int)response.StatusCode==404)return "private";
+                throw;
+            }
             Version latest;
             if(!tag.StartsWith("v") || !Version.TryParse(tag.Substring(1),out latest)
                 || latest.Build<0 || latest.Revision>=0 || tag!="v"+latest)throw new InvalidDataException();
             var current=typeof(Updates).Assembly.GetName().Version;
-            if(latest<=current)return "current";
+            var localVersion=new Version(current.Major,current.Minor,current.Build);
+            if(latest<localVersion)return "ahead";
+            if(latest==localVersion)return "current";
             if(approvedTag!=tag){
-                notes=GitHub("release view "+tag+" --repo "+Repo+" --json body --jq .body",folder);
                 return tag;
             }
             GitHub("release download "+tag+" --repo "+Repo+" -p Kystik-update.exe -p Kystik-update.exe.sig",folder);
@@ -115,6 +122,8 @@ partial class Kystik {
             installed=result=="installed";
             offeredTag=result.StartsWith("v")?result:null;
             if(!IsDisposed)Reply(new {update=result,notes=notes});
+        } catch(FileNotFoundException){
+            if(!IsDisposed)Reply(new {update="client"});
         } catch(Exception){
             if(!IsDisposed)Reply(new {update="unavailable"});
         } finally {checking=false;}

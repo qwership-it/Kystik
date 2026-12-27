@@ -183,6 +183,7 @@ function Gallery({ prefs, setPrefs, photo }) {
 }
 
 function Settings({
+  excluded,
   prefs,
   change,
   session,
@@ -394,7 +395,7 @@ function Settings({
             {toggle("showStatus", translate("Статус подключения"))}
             {toggle("showClock", translate("Часы"))}
             {toggle("autoUpdate", translate("Уведомления об обновлениях"))}
-            <button onClick={()=>window.dispatchEvent(new Event("kystik-check"))}><RefreshCw/>{translate("Проверить обновления")}</button>
+            <UpdateCheck/>
             {prefs.showClock && toggle("seconds", translate("Секунды"))}
           </>
         )}
@@ -473,12 +474,12 @@ function Settings({
                 <Choice label={translate("Защита окна")} value={prefs.mode}
                   onChange={value => change("mode", value)}
                   options={[["fields", translate("Только маскировка")],
-                    ["sensitive", translate("В разделах и при входе")], ["window", translate("Всё окно")]]} />
+                    ["sensitive", translate("В разделах и при входе")], ["window", translate("Только на моём экране")]]} />
               </div>
             ) : null}
             <p>
               {translate(
-                "Пароли остаются скрытыми в режиме стрима. Маски видны и вам. Защита окна зависит от метода записи в Windows. Буфер обмена, системные диалоги и консоль находятся за пределами приложения.",
+                desktop&&prefs.mode==="window"?(excluded?"Windows подтвердила защиту окна. Вы видите данные. Некоторые способы записи и системные диалоги могут обойти защиту.":"После включения Windows исключит окно из поддерживаемых записей. Если защита недоступна, останутся маски."):"Маски видны и вам. Буфер обмена и системные диалоги не защищены.",
               )}
             </p>
           </>
@@ -637,14 +638,14 @@ function Profile({backup,clearBackup,
                 }
                 type="password"
                 required
-                minLength={12}
+                minLength={6}
               />
               <Field
                 name="confirm"
                 label={translate("Повторите пароль")}
                 type="password"
                 required
-                minLength={12}
+                minLength={6}
               />
             </>
           )}
@@ -862,11 +863,13 @@ function FilesPanel(props) {
         </button>
       </div>
   );
-  return external ? <ExternalFiles {...props} tabs={tabs} />
-    : <Workspace {...props} tabs={tabs} page="files" selectedId={props.selection?.external ? undefined : props.selection?.id} />;
+  return <div className="fileDeck" data-side={external?"right":"left"}>
+    {tabs}
+    {external ? <ExternalFiles {...props} /> : <Workspace {...props} page="files" selectedId={props.selection?.external ? undefined : props.selection?.id} />}
+  </div>;
 }
 
-function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) {
+function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection, current, notify }) {
   const customSources = data.externalSources ?? [];
   const files = data.externalFiles ?? [];
   const sources = [...storagePresets, ...customSources];
@@ -996,7 +999,7 @@ function ExternalFiles({ tabs, data, save, run, prefs, mask, busy, selection }) 
               </button>
             </div>
 
-            {!prefs.stream && <CloudPack />}
+            {!prefs.stream && <CloudPack {...{current,save,run,notify}} location={source.title}/>}
             {selected ? <div className="externalEntry">
               <strong>{selected.title}</strong>
               <div className="actions">
@@ -1035,9 +1038,11 @@ function Workspace({
   const passwords=section==="secrets";
   const library=section==="library" || passwords;
   const types=entryTypes().filter(([key])=>(key==="secrets")===passwords);
+  const [drive,switchDrive]=state(()=>data.files.find(f=>f.id===selectedId)?.drive||"");
+  const [multi,multiMode]=state(false),[marked,mark]=state([]),[question,ask]=state(null);
   const records = library
     ? types.flatMap(([kind]) => data[kind].map(row => ({ ...row, kind })))
-    : data.files.filter(entry => (fileKind(entry) === "photos") === photoSection);
+    : data.files.filter(entry => (entry.drive||"")===drive && (fileKind(entry) === "photos") === photoSection);
   const items = records.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated);
   const [picker,setPicker]=state(false)
   const [transfer,setTransfer]=state(null)
@@ -1173,12 +1178,18 @@ function Workspace({
   async function transferFiles(queue, sending) {
     const controller = new AbortController();
     const signal = controller.signal;
-    if(remote)controller.manager=vault.manager(signal,setStage);
+    if(remote&&!drive)controller.manager=vault.manager(signal,setStage);
     control.current = controller;
     let count = 0;
     let skipped = 0;
     let latest = session;
     try {
+      if(!sending){
+        await exportEntries(session,queue,signal,(index,entry,percent)=>setTransfer({queue,index,direction:"download",title:entry.title,label:(index+1)+"/"+queue.length+" · "+translate("Скачивание"),percent,canCancel:true}),controller.manager);
+        notify(translate("Файл сохранён")+" · "+queue.length);
+        return;
+      }
+      const logs=[],batchId=uuid();
       for (const [index,entry] of queue.entries()) {
         signal.throwIfAborted();
         const id = sending ? uuid() : entry.id;
@@ -1188,45 +1199,38 @@ function Workspace({
         }
         let painted=0;
         const progress = (done,total) => {if(done&&done!==total&&performance.now()-painted<65)return;painted=performance.now();update(sending ? "Отправка" : "Скачивание",Math.min(99,Math.round(100*done/(total || entry.size+28))));};
-        if (!sending) {
-          const handle = await chooseSavePath(title);
-          signal.throwIfAborted();
-          progress(0,entry.size+28);
-          const blob = await session.store.download(id,signal,progress,controller.manager);
-          update("Расшифровка",100);
-          const plain = await vault.decodeFile(entry,blob);
-          signal.throwIfAborted();
-          update("Сохранение",100,false);
-          await vault.saveBlob(plain,title,handle);
-          notify(translate("Файл сохранён"));
-          return;
-        }
         const imageType = await photoType(entry);
         if (photoSection && !imageType) { skipped++; continue; }
         update("Шифрование",0);
-        const {key,blob} = await vault.encodeFile(entry);
+        const {key,blob} = drive?{}:await vault.encodeFile(entry);
         signal.throwIfAborted();
-        progress(0,blob.size);
-        let committing = false;
+        progress(0,blob?.size||entry.size);
+        let committing = false,parts;
         try {
-          await session.store.upload(id,blob,signal,progress,controller.manager);
+          if(drive)parts=await putExtra(session,drive,id,entry,signal,progress);
+          else await session.store.upload(id,blob,signal,progress,controller.manager);
           signal.throwIfAborted();
           update("Сохранение",100,false);
           if (current.current !== latest) throw Error(translate("Сеанс заблокирован"));
           const album = entry.webkitRelativePath?.split("/").slice(0,-1).join("/");
           const thumb=imageType ? await thumbnail(entry).catch(() => undefined) : undefined;
           signal.throwIfAborted();
-          const record = {id,title,key,size:entry.size,updated:Date.now(),imageType,thumb,
+          const record = {id,title,key,drive,parts,size:entry.size,updated:Date.now(),imageType,thumb,
             album:album || (photoSection && filter.startsWith("album:") ? filter.slice(6) : "")};
           committing = true;
-          latest = await save({...latest.data,files:[record,...latest.data.files]},undefined,latest);
+          logs.push({id,title,album:record.album,size:entry.size});
+          const next={...latest.data,files:[record,...latest.data.files]};
+          const history=archiveLog({...next,archiveLogs:(next.archiveLogs||[]).filter(l=>l.batch!==batchId)},
+            {batch:batchId,kind:"Загрузка",place:driveName(drive,remote),size:logs.reduce((sum,f)=>sum+f.size,0),items:[...logs],result:"Записано без проверки"});
+          latest = await save(history,undefined,latest);
           count++;
           if ((fileKind(record) === "photos") === photoSection) {
             setFilter("all"); setQuery(""); changePage(0); choose(id);
             if (photoSection && !streaming.current) setPreview({id,blob:entry.slice(0,entry.size,imageType)});
           }
         } catch (error) {
-          if (!committing || !remote) await session.store.remove(id).catch(() => notify(translate("Проверьте хранилище после сбоя")));
+          if(drive&&parts&&!committing)await removeExtra(session,{id,drive,parts}).catch(()=>{});
+          if (!drive&&(!committing || !remote)) await session.store.remove(id).catch(() => notify(translate("Проверьте хранилище после сбоя")));
           throw error;
         }
       }
@@ -1240,11 +1244,16 @@ function Workspace({
   function uploadSelection(event) {
     const files = Array.from(event.target.files);
     event.target.value = "";
-    if (files.length) run(() => transferFiles(files,true));
+    if(!files.length)return;
+    const existing=new Set(items.map(f=>normalized(f.title)));
+    const hits=files.filter(f=>existing.has(normalized(f.name))).length;
+    const begin=()=>run(()=>transferFiles(files,true));
+    if(hits>=5||hits>=2&&hits>=items.length*.4)ask({title:translate("Массовое изменение"),body:hits+" · "+translate("Совпали имена. Сохранить как новые версии? Старые останутся."),onConfirm:begin});
+    else begin();
   }
   const [sharedId,shared]=state(null);
   effect(()=>{
-    if(!remote||!file||!item||prefs.stream)return;
+    if(!remote||drive||!file||!item||prefs.stream)return;
     let active=true;
     const poll=async()=>{
       const {data:drop,error}=await session.store.client.from("kystik_drops").select("expires").eq("file_id",item.id).maybeSingle();
@@ -1268,7 +1277,7 @@ function Workspace({
   }
   function remove() {
     run(async () => {
-      if(remote&&file)await revokeDrop(session.store,chosen);
+      if(remote&&file&&!drive)await revokeDrop(session.store,chosen);
       await save(toTrash(data,page,chosen));
       choose(items.find((a) => a.id !== chosen)?.id);
 
@@ -1299,7 +1308,7 @@ function Workspace({
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
     />
   );
-  const used=usedBytes(data)
+  const used=drive?items.reduce((n,f)=>n+f.size,0):usedBytes(data)
   const groups = file ? fileGroups.filter(([key]) => key !== "photos").map(([key, label]) => [key, translate(label)])
     : types.map(([key, label]) => [key, label]);
   const getKind = file ? fileKind : entry => entry.kind;
@@ -1328,9 +1337,7 @@ function Workspace({
     const abort = new AbortController();
     setPreviewError(false);
     async function readPhoto() {
-      const encrypted = await session.store.download(photo.id, abort.signal, () => {});
-      abort.signal.throwIfAborted();
-      const plain = await vault.decodeFile(photo, encrypted);
+      const plain = await plainFile(session,photo,abort.signal);
       const type = await photoType(plain);
       if (!type) throw Error();
       if (!abort.signal.aborted && !streaming.current)
@@ -1368,6 +1375,10 @@ function Workspace({
     <div className={file ? "split filesLayout" : "split"}>
       <aside>
         {tabs}
+        {file&&<DriveSwitch {...{session,remote,drive,busy,run,save,notify}} change={id=>{
+          switchDrive(id);mark([]);multiMode(false);setFilter("all");setQuery("");changePage(0);
+          choose(data.files.find(f=>(f.drive||"")===id&&(fileKind(f)==="photos")===photoSection)?.id);
+        }}/>}
         {file && <div className="fileAdd">
           <button type="button" className="primary" aria-label={photoSection ? translate("Добавить фото") : labels.files} disabled={busy} onClick={() => fileRef.current.click()}>
             {photoSection ? <ImagePlus/> : remote ? <CloudUpload/> : <Upload/>}{translate(photoSection ? "Фото" : "Файл")}
@@ -1383,7 +1394,7 @@ function Workspace({
           {translate(passwords ? "Новый пароль" : "Создать")}
         </button>}
         {picker&&<div className="typePicker">{types.map(([kind,name,Symbol])=><button key={kind} onClick={()=>edit(null,kind)}><Symbol/>{labels[kind]}</button>)}</div>}
-        {file&&<div className="usage"><small>{formatSize(used)}{remote?' / 1 GB':''}</small>{remote&&<div className="meter"><i style={{width:Math.min(100,used/1e7)+'%'}}/></div>}</div>}
+        {file&&<div className="usage"><small>{formatSize(used)}{remote&&!drive?' / 1 GB':''}</small>{remote&&!drive&&<div className="meter"><i style={{width:Math.min(100,used/1e7)+'%'}}/></div>}</div>}
         {file && <><input type="file" multiple hidden ref={fileRef} accept={photoSection ? photoAccept : undefined} onChange={uploadSelection}/>
           <input type="file" multiple webkitdirectory="" hidden ref={folderRef} onChange={uploadSelection}/></>}
         {items.length > 0 && (
@@ -1412,16 +1423,31 @@ function Workspace({
               <ImagePlus />{translate("Галерея")} <small>{photos.length}</small>
             </button>}
         </div>}
+        {file&&items.length>0&&<div className="multiBar">
+          <button type="button" disabled={busy} onClick={()=>{mark([]);multiMode(!multi)}}>{translate(multi?"Готово":"Выбрать")}{multi?" · "+marked.length:""}</button>
+          {multi&&<><button disabled={busy} onClick={()=>mark(visible.every(f=>marked.includes(f.id))?[]:visible.map(f=>f.id))}>{translate("Все")}</button>
+            <Icon title={translate("Скачать")} icon={Download} disabled={busy||!marked.length} action={()=>run(()=>transferFiles(items.filter(f=>marked.includes(f.id)),false))}/>
+            <Icon title={translate("Удалить")} icon={Trash2} disabled={busy||!marked.length} action={()=>ask({title:translate("В корзину")+" · "+marked.length,
+            body:translate("Ссылки на выбранные файлы будут отозваны."),onConfirm:()=>run(async()=>{
+              const chosenFiles=items.filter(f=>marked.includes(f.id));
+              if(remote&&!drive)for(const f of chosenFiles)await revokeDrop(session.store,f.id);
+              await save({...data,files:data.files.filter(f=>!marked.includes(f.id)),trash:[...chosenFiles.map(entry=>({kind:"files",entry,deleted:Date.now()})),...(data.trash||[])]});
+              mark([]);multiMode(false);choose(items.find(f=>!marked.includes(f.id))?.id)
+            })})}/></>}
+          {!multi&&<button disabled={busy||!visible.length} onClick={()=>run(()=>transferFiles(visible,false))}><Download/>{translate("Скачать все")}</button>}
+        </div>}
+        {question&&<AskAction {...question} cancel={()=>ask(null)}/>}
         <div className={photoSection ? "entries photoGrid" : "entries"} ref={entryList}>
           {visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
             .map((a) => (
               <button
                 key={a.id}
                 disabled={!!draft||busy}
-                className={chosen === a.id ? "selected" : ""}
-                onClick={() => choose(a.id)}
+                className={multi?(marked.includes(a.id)?"selected marked":""):chosen === a.id ? "selected" : ""}
+                aria-pressed={multi?marked.includes(a.id):undefined}
+                onClick={() => multi?mark(marked.includes(a.id)?marked.filter(id=>id!==a.id):[...marked,a.id]):choose(a.id)}
               >
-                {photoSection ? <PhotoTile entry={a} store={session.store} hidden={prefs.stream}
+                {photoSection ? <PhotoTile entry={a} session={session} store={session.store} hidden={prefs.stream}
                   preview={preview?.id===a.id ? preview.blob : null} title={mask("hideNames",a.title)}/> : <>
                   <strong>{a.pinned && <Pin size={13} />}{mask("hideNames", a.title)}</strong>
                   <small>{passwords ? (prefs.stream ? "••••••" : a.user) : groups.find(([key]) => key === getKind(a))?.[1]} · {stamp(a.updated)}</small>
@@ -1588,8 +1614,9 @@ function Workspace({
               <>
                 <p>
                   {formatSize(item.size)} ·{" "}
-                  {remote ? translate("Облако") : translate("На устройстве")}
+                  {driveName(drive,remote)}
                 </p>
+                {!prefs.stream&&<VersionList {...{items,item,choose,run,save,data,busy,session,notify}}/>}
                 {!prefs.stream && photoSection && <div className="inlinePhoto" onWheel={scrollPhoto}>
                   {previewUrl && preview?.id === item.id ? <button onClick={() => showPhoto(item)} aria-label={translate("Увеличить фото")}><img key={item.id} alt={translate("Фото")} src={previewUrl}/></button>
                     : previewError ? <button onClick={() => setRetry(retry+1)}>{translate("Повторить")}</button> : <small>{translate("Загрузка фото…")}</small>}
@@ -1611,11 +1638,11 @@ function Workspace({
                   {translate("Скачать")}
                 </button>
                 {photoSection && !prefs.stream && <button onClick={()=>setAlbumEdit(!albumEdit)}><FolderClosed/>{translate("Альбом")}</button>}
-                {remote&&!prefs.stream&&(sharedId===item.id ?
+                {remote&&!drive&&!prefs.stream&&(sharedId===item.id ?
                   <button disabled={busy} onClick={()=>run(async()=>{await revokeDrop(session.store,item.id);shared(null);setShare("");notify(translate("Ссылка отозвана"))})}><Link2Off/>{translate("Отозвать ссылку")}</button> :
                   <button disabled={busy} onClick={makeLink}><QrCode/>{translate("Одноразовая ссылка")}</button>)}
                 </div>
-                {remote&&!prefs.stream&&share&&<>
+                {remote&&!drive&&!prefs.stream&&share&&<>
                   <strong>{translate("Ссылка на час")}</strong>
                   <TransferCode address={share}/>
                   <div className="copyBox"><input aria-label={translate("Ссылка на файл")} readOnly value={share} onClick={e=>e.target.select()}/>

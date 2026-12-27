@@ -1,6 +1,6 @@
 function usedBytes(data) {
   const deleted = (data.trash ?? []).filter(row => row.kind === "files").map(row => row.entry);
-  return [...data.files, ...deleted].reduce((sum, entry) => sum + entry.size + 28, 0);
+  return [...data.files, ...deleted].filter(entry=>!entry.drive).reduce((sum, entry) => sum + entry.size + 28, 0);
 }
 
 function toTrash(data, kind, id) {
@@ -26,8 +26,9 @@ function SavedItems({data, run, save, busy, mask, session}) {
     return save(restored);
   }
   async function purge(row) {
+    if(row.entry.drive)await rootFor(session,row.entry.drive,true);
     await save({...data, trash:data.trash.filter(item => item !== row)});
-    if (row.kind === "files") await session.store.remove(row.entry.id);
+    if (row.kind === "files") await removeExtra(session,row.entry);
   }
   return <div className="hubList">
     <small>{translate("Автоочистка через 30 дней")}</small>

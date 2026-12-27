@@ -68,7 +68,7 @@ function drainThumbs(){
     job.render().catch(()=>{}).finally(()=>{working--;drainThumbs()});
   }
 }
-function PhotoTile({entry,store,hidden,preview,title}){
+function PhotoTile({entry,session,store,hidden,preview,title}){
   const [src,setSrc]=state("");
   const embedded=entry.thumb?.startsWith("data:image/jpeg;base64,") ? entry.thumb : "";
   effect(()=>{
@@ -78,9 +78,7 @@ function PhotoTile({entry,store,hidden,preview,title}){
     thumbJobs.push({signal,async render(){
       let plain=preview;
       if(!plain){
-        const encrypted=await store.download(entry.id,signal,()=>{});
-        signal.throwIfAborted();
-        plain=await vault.decodeFile(entry,encrypted);
+        plain=await plainFile(session,entry,signal);
       }
       signal.throwIfAborted();
       const url=await thumbnail(plain);

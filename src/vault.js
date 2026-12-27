@@ -160,6 +160,7 @@ const read = (id) =>
   });
 export const setWallpaper = (image) =>
   transaction((store) => store.put(image, "background"));
+export const rememberDirectory=(slot,root)=>transaction(store=>store.put(root,slot));
 export const local = {
   read: () => read("main"),
   async write(row, expected) {
