@@ -40,12 +40,18 @@ partial class Kystik {
                     foreach(var name in root.GetSubKeyNames())try{
                         using(var key=root.OpenSubKey(name)){
                             if(key==null || Convert.ToString(key.GetValue("SystemComponent"))=="1")continue;
-                            var title=Convert.ToString(key.GetValue("DisplayName"));
+                            var title=Convert.ToString(key.GetValue("DisplayName")).Trim('\0',' ');
                             if(!String.IsNullOrWhiteSpace(title))programs[title]=Convert.ToString(key.GetValue("DisplayVersion"));
                         }
                     }catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
                 }
             }
+        }
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach(var item in new[]{new[]{"Discord",@"DiscordPhoenix\app\Discord.exe"},new[]{"Sunbird",@"Sunbird\sunbird.exe"}}){
+            var exe=Path.Combine(local,item[1]);
+            if(!programs.ContainsKey(item[0])&&File.Exists(exe))
+                programs[item[0]]=FileVersionInfo.GetVersionInfo(exe).FileVersion??"";
         }
         var folders=new List<string>();
         foreach(var path in new[]{Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Saved Games")}){
@@ -55,11 +61,11 @@ partial class Kystik {
         if(File.Exists(Winget)){
             var output=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".json");
             try{
-                if(RunPackageManager("export --source winget --include-versions --disable-interactivity --output \""+output+"\"",45000)==0 && File.Exists(output))packages=File.ReadAllText(output);
+                if(RunPackageManager("export --source winget --include-versions --disable-interactivity --output \""+output+"\"",90000)==0 && File.Exists(output))packages=File.ReadAllText(output);
             }catch(System.ComponentModel.Win32Exception){}catch(TimeoutException){}
             finally{if(File.Exists(output))File.Delete(output);}
         }
-        return new {programs=programs.Select(x=>new {title=x.Key,version=x.Value}).ToArray(),folders=folders,packages=packages};
+        return new {programs=programs.Select(x=>new {title=x.Key,version=x.Value}).ToArray(),folders=folders,packages=packages,wingetInstalled=File.Exists(Winget)};
     }
     static object CheckInstaller(string path){
         // Fixed script only. The selected filename is data, never interpolated as code.
@@ -83,20 +89,22 @@ partial class Kystik {
         var fields=message.Split(new[]{':'},4);
         Guid request;
         if(fields.Length<3||!Guid.TryParse(fields[1],out request))return;
+        if(fields[2]=="stopcopy"){if(recoveryCancel!=null)recoveryCancel.Cancel();return;}
         if(pcWorking){Reply(new {pcRequest=fields[1],error=true});return;}
         pcWorking=true;
         try{
             object result;
             if(fields[2]=="scan")result=await Task.Run(()=>Inventory());
+            else if(fields[2]=="backup"&&fields.Length==4)result=await BackupWindows(fields[1],fields[3]);
             else if(fields[2]=="inspect"){
                 using(var dialog=new OpenFileDialog{CheckFileExists=true,Filter="Installer|*.exe;*.msi;*.msix;*.dll|All files|*.*"}){
                     if(dialog.ShowDialog(this)!=DialogResult.OK){Reply(new {pcRequest=fields[1],cancelled=true});return;}
                     var selected=dialog.FileName;
                     result=await Task.Run(()=>CheckInstaller(selected));
                 }
-            }else if(fields[2]=="install"&&fields.Length==4&&System.Text.RegularExpressions.Regex.IsMatch(fields[3],@"\A[A-Za-z0-9][A-Za-z0-9_.-]{1,149}\z")){
+            }else if(fields[2]=="install"&&fields.Length==4&&System.Text.RegularExpressions.Regex.IsMatch(fields[3],@"\A[A-Za-z0-9][A-Za-z0-9_.+-]{1,149}\z")){
                 var id=fields[3];
-                var code=await Task.Run(()=>RunPackageManager("install --id "+id+" --exact --source winget --no-upgrade --disable-interactivity",1200000));
+                var code=await Task.Run(()=>RunPackageManager("install --id "+id+" --exact --source winget --no-upgrade --accept-source-agreements --accept-package-agreements --disable-interactivity",1200000));
                 result=new {success=code==0};
             }else throw new InvalidDataException();
             if(!IsDisposed)Reply(new {pcRequest=fields[1],result=result});

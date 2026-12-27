@@ -1,4 +1,6 @@
 const english = {
+  "Перенос программ и папок Windows доступен на экране входа и в инструментах. Добавлена проверка файлов после копирования.":"Back up and restore Windows apps and folders from sign-in or Tools. Copied files are verified.",
+  "Подтверждая, вы принимаете условия источника и выбранных пакетов.":"By confirming, you agree to the source and selected package terms.",
   "Сохранено в паролях":"Saved to Passwords","Укажите название и логин":"Enter a name and a login",
   "Очень слабый":"Very weak","Слабый":"Weak","Средний":"Fair","Надёжный":"Strong","Очень надёжный":"Very strong",
   "Фото скрыто":"Photo hidden","Очистка пароля из буфера":"Clear copied password after",

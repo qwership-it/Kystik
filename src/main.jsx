@@ -1065,6 +1065,7 @@ function App() {
                 )}
               </>
             }
+            {desktop&&!cloudAuth&&<RecoveryButton busy={busy}/>}
           </form>
         ) : page === "home" ? (
           <section className="launchpad">

@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Reflection;
-[assembly: AssemblyVersion("2.5.1.0")]
+[assembly: AssemblyVersion("2.6.0.0")]
 
 sealed class TrayRenderer : ToolStripProfessionalRenderer {
     public Color Accent = Color.FromArgb(152,200,255);

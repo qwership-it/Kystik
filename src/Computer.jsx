@@ -18,32 +18,47 @@ function fileDigest(file,signal,progress=()=>{}){
     thread.postMessage({checkFile:file});
   });
 }
-function pcCall(command){
+function pcCall(command,progress){
   return new Promise((resolve,reject)=>{
     const id=uuid();
-    const timeout=setTimeout(()=>end(null),command.startsWith("install:")?1210000:120000);
+    const timeout=command.startsWith("backup:")?null:setTimeout(()=>end(null),command.startsWith("install:")?1210000:120000);
     function end(data){
       clearTimeout(timeout);
       desktop.removeEventListener("message",receive);
       if(!data||data.error)reject(Error(translate("Операция Windows не выполнена")));
       else resolve(data.result);
     }
-    function receive({data}){if(data?.pcRequest===id)end(data)}
+    function receive({data}){
+      if(data?.copyProgress===id)progress?.(data);
+      if(data?.pcRequest===id)end(data);
+    }
     desktop.addEventListener("message",receive);
     native("pc:"+id+":"+command);
   });
 }
-async function scanComputer(){
-  const {programs,packages,folders}=await pcCall("scan");
-  const apps=[];
+const validPackage=id=>typeof id==="string"&&/^[a-z0-9][a-z0-9_.+-]{1,149}$/i.test(id);
+function windowsApps({programs,packages,folders},time=Date.now()){
+  const apps=[],seen=new Set();
+  function add(id,version="",suggested=false){
+    if(!validPackage(id)||seen.has(id.toLowerCase()))return;
+    seen.add(id.toLowerCase());
+    apps.push({id,version:String(version).slice(0,100),suggested});
+  }
   if(packages)for(const source of JSON.parse(packages).Sources||[]){
     if(source.SourceDetails?.Name!=="winget")continue;
     for(const entry of source.Packages||[]){
-      if(/^[a-z0-9][a-z0-9_.-]{1,149}$/i.test(entry.PackageIdentifier))
-        apps.push({id:entry.PackageIdentifier,version:entry.Version||""});
+      add(entry.PackageIdentifier,entry.Version||"");
     }
   }
-  return {time:Date.now(),programs,folders,apps,settings:snapshotSettings().prefs};
+  for(const [name,id] of [["Brave","Brave.Brave"],["Bun","Oven-sh.Bun"],["Discord","Discord.Discord"]]){
+    const match=programs.find(p=>p.title===name);
+    if(match)add(id,match.version,true);
+  }
+  return {time,programs,folders,apps,available:!!packages};
+}
+async function scanComputer(){
+  const scan=await pcCall("scan");
+  return {...windowsApps(scan),wingetInstalled:scan.wingetInstalled,settings:snapshotSettings().prefs};
 }
 function ComputerTools(props){
   const [dialog,ask]=state(null);
@@ -104,7 +119,7 @@ function MoveComputer({session,current,data,save,task,ask,status,notify,busy}){
   const [missing,setMissing]=state(true);
   const present=new Map(fresh?.apps.map(x=>[x.id,x.version]));
   const matches=s=>normalized(s).includes(normalized(q));
-  const pending=(previous?.apps||[]).filter(app=>!present.has(app.id)&&/^[a-z0-9][a-z0-9_.-]{1,149}$/i.test(app.id));
+  const pending=(previous?.apps||[]).filter(app=>!present.has(app.id)&&validPackage(app.id));
   const compare=()=>task("Сканирование программ",async signal=>{
     const scan=await scanComputer();signal.throwIfAborted();show(scan);pick([]);finish([]);
   });
@@ -130,7 +145,7 @@ function MoveComputer({session,current,data,save,task,ask,status,notify,busy}){
       <small>{previous?stamp(previous.time):translate("Сохраните список на старом ПК. На новом сравните его с Windows.")}</small></div>
       {desktop&&<button className="primary" disabled={busy} onClick={compare}><Monitor/>{translate(previous?"Сравнить с ПК":"Найти программы")}</button>}
     </div>
-    {!desktop&&<small>{translate("Сканирование и установка доступны в Windows")}</small>}
+    {desktop?<RecoveryButton busy={busy}/>:<small>{translate("Сканирование и установка доступны в Windows")}</small>}
     {plan&&<>
       <div className="actions">
         {fresh&&<button disabled={busy} onClick={()=>previous?ask({title:translate("Заменить список программ?"),body:translate("Сохранится список с этого ПК."),onConfirm:()=>task("Сохранение",remember)}):task("Сохранение",remember)}>
@@ -144,8 +159,8 @@ function MoveComputer({session,current,data,save,task,ask,status,notify,busy}){
         {previous&&fresh&&!fresh.apps.length&&<p>{translate("WinGet не нашёл пакеты или недоступен. Ниже список Windows для ручной установки.")}</p>}
         {previous&&fresh&&<div className="actions">
           <button onClick={()=>setMissing(!missing)}>{translate(missing?"Показать все":"Только недостающие")}</button>
-          <button disabled={!pending.length||busy} onClick={()=>pick(chosen.length?[]:pending.map(x=>x.id))}>{translate(chosen.length?"Снять выбор":"Выбрать недостающие")}</button>
-          <button className="primary" disabled={busy||!chosen.length} onClick={()=>ask({title:translate("Установить через WinGet?"),body:<>{translate("Будут установлены доступные версии. Уже установленные программы пропускаются.")}{chosen.map(id=><div key={id}>{id}</div>)}</>,onConfirm:install})}>{translate("Установить")} · {chosen.length}</button>
+          <button disabled={!pending.length||busy} onClick={()=>pick(chosen.length?[]:pending.filter(x=>!x.suggested).map(x=>x.id))}>{translate(chosen.length?"Снять выбор":"Выбрать недостающие")}</button>
+          <button className="primary" disabled={busy||!chosen.length} onClick={()=>ask({title:translate("Установить через WinGet?"),body:<>{translate("Будут установлены доступные версии. Уже установленные программы пропускаются.")} {translate("Подтверждая, вы принимаете условия источника и выбранных пакетов.")}{chosen.map(id=><div key={id}>{id}</div>)}</>,onConfirm:install})}>{translate("Установить")} · {chosen.length}</button>
         </div>}
         {report.map(r=><p key={r.id}>{r.id} · {translate(r.ok?"Установлено":"Не установлено")}</p>)}
         {(previous&&fresh&&missing?pending:plan.apps).filter(x=>matches(x.id)).map(x=>

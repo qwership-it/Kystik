@@ -8,7 +8,7 @@ const workerCode=esbuild.buildSync({entryPoints:[path.join(root,"src/scene-worke
 const packCode=esbuild.buildSync({entryPoints:[path.join(root,"src/pack-worker.js")],bundle:true,write:false,minify:true}).outputFiles[0].text;
 const result = esbuild.buildSync({
   stdin: {
-    contents: ["src/main.jsx", "src/Panels.jsx", "src/Hub.jsx", "src/Launch.jsx", "src/Backup.jsx", "src/Personal.jsx", "src/Release.jsx", "src/Flow.jsx", "src/CloudPack.jsx","src/Drives.jsx","src/Computer.jsx"]
+    contents: ["src/main.jsx", "src/Panels.jsx", "src/Hub.jsx", "src/Launch.jsx", "src/Backup.jsx", "src/Personal.jsx", "src/Release.jsx", "src/Flow.jsx", "src/CloudPack.jsx","src/Drives.jsx","src/Computer.jsx","src/Recovery.jsx"]
       .map((f) => fs.readFileSync(f, "utf8"))
       .join("\n"),
     resolveDir: path.join(root, "src"),

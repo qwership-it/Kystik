@@ -130,3 +130,16 @@
  .app .workspace .filesLayout .inlinePhoto{min-height:110px;max-height:240px}
  .app .pcHeading>.choiceButton{max-width:100%}
 }
+.pcRecoveryOpen{border:1px solid var(--line);border-radius:14px;min-height:40px;width:100%;font-weight:550;gap:8px;color:var(--text,#e3eaf7);background:transparent}
+dialog.pcRecovery{width:min(560px,94vw);max-height:min(85dvh,740px);overflow:auto;padding:clamp(16px,3vw,26px);text-align:left}
+dialog.pcRecovery[open]{display:flex;flex-direction:column;gap:16px}
+.pcRecovery>.pcHeading,.pcRecovery>.seg,.pcRecovery>.toolBusy{flex:none}
+.app dialog.pcRecovery>.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:22px;width:100%;padding:4px;box-sizing:border-box}
+.app dialog.pcRecovery>.seg button{border-radius:18px;padding:8px 4px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.pcRecovery .pcTools{padding:0 3px;scrollbar-gutter:auto}
+.recoveryGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:7px}
+.recoveryGrid>button{justify-content:flex-start;background:#ffffff06;border:1px solid var(--line);padding:11px 12px;border-radius:12px}
+.recoveryGrid>button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:var(--accent)}
+.pcRecovery .toolBusy{flex-wrap:wrap;overflow-wrap:anywhere}
+.pcRecovery .archiveDialog .askBody{max-height:48dvh;overflow:auto;overflow-wrap:anywhere}
+.pcRecovery .pcLine{white-space:normal}
